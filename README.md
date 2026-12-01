@@ -69,7 +69,7 @@ before it) without leaving the command; a number given in that click is reused. 
 **Sizes** — `scripts/sizes/`
 | Button | Left click | Right click |
 |---|---|---|
-| BBoxSize | bounding box in the CPlane with XYZ sizes | BBoxCenterLines — flat box + two centre lines |
+| BBoxSize | bounding box in the CPlane with XYZ sizes (whole mm), one per group; an ungrouped object is measured alone | BBoxCenterLines — flat box + two centre lines |
 | LabelSizes | label the size inside each closed curve | — |
 | Rect1340 | rectangle 1340 × 6658 centred on the CPlane | — |
 

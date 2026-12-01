@@ -10,6 +10,7 @@ import System
 - Safer redraw handling
 - Creates bounding box / planar outline plus XYZ text dots
 - Sizes are shown in whole millimetres
+- Each group is measured on its own; an ungrouped object is measured alone
 """
 
 
@@ -47,11 +48,22 @@ def midpoint(pt_a, pt_b):
     )
 
 
-def main():
-    msg = "Pick objects for bounding box"
-    err_msg = "Bounding box creation failed."
+def split_by_group(obj_ids):
+    """Selected objects as lists: one per group (the outermost), one per loose object."""
+    parts = {}
+    order = []
+    for obj_id in obj_ids:
+        groups = sc.doc.Objects.Find(obj_id).Attributes.GetGroupList()
+        key = groups[len(groups) - 1] if groups else obj_id
+        if key not in parts:
+            parts[key] = []
+            order.append(key)
+        parts[key].append(obj_id)
+    return [parts[key] for key in order]
 
-    objs = rs.GetObjects(msg, preselect=True)
+
+def main():
+    objs = rs.GetObjects("Pick objects for bounding box", preselect=True)
     if not objs:
         return
 
@@ -61,10 +73,26 @@ def main():
         return
 
     plane = view.ActiveViewport.ConstructionPlane()
+    parts = split_by_group(objs)
+
+    failed = 0
+    rs.EnableRedraw(False)
+    try:
+        for part in parts:
+            if not add_size_box(part, plane):
+                failed += 1
+    finally:
+        rs.EnableRedraw(True)
+        sc.doc.Views.Redraw()
+
+    if failed:
+        print("Bounding box creation failed for {} of {}.".format(failed, len(parts)))
+
+
+def add_size_box(objs, plane):
     bb = rs.BoundingBox(objs, plane)
     if not bb:
-        print(err_msg)
-        return
+        return False
 
     to_mm = Rhino.RhinoMath.UnitScale(sc.doc.ModelUnitSystem, Rhino.UnitSystem.Millimeters)
     tol = sc.doc.ModelAbsoluteTolerance
@@ -78,8 +106,7 @@ def main():
     has_z = z_len >= tol
 
     if int(has_x) + int(has_y) + int(has_z) < 2:
-        print(err_msg)
-        return
+        return False
 
     is_volume = has_x and has_y and has_z
     if not has_x:
@@ -100,45 +127,40 @@ def main():
     z_text = "Z {}".format(int(round(z_len * to_mm))) if has_z else ""
 
     created = []
-    rs.EnableRedraw(False)
-    try:
-        if is_volume:
-            box_id = rs.AddBox(bb)
-            if box_id:
-                created.append(box_id)
-                rs.SurfaceIsocurveDensity(box_id, -1)
-                set_display_mode_all_viewports(box_id, "Ghosted")
+    if is_volume:
+        box_id = rs.AddBox(bb)
+        if box_id:
+            created.append(box_id)
+            rs.SurfaceIsocurveDensity(box_id, -1)
+            set_display_mode_all_viewports(box_id, "Ghosted")
+    else:
+        if not has_x:
+            poly_id = rs.AddPolyline([bb[0], bb[3], bb[7], bb[4], bb[0]])
+        elif not has_y:
+            poly_id = rs.AddPolyline([bb[0], bb[1], bb[5], bb[4], bb[0]])
         else:
-            if not has_x:
-                poly_id = rs.AddPolyline([bb[0], bb[3], bb[7], bb[4], bb[0]])
-            elif not has_y:
-                poly_id = rs.AddPolyline([bb[0], bb[1], bb[5], bb[4], bb[0]])
-            else:
-                poly_id = rs.AddPolyline([bb[0], bb[1], bb[2], bb[3], bb[0]])
-            if poly_id:
-                created.append(poly_id)
+            poly_id = rs.AddPolyline([bb[0], bb[1], bb[2], bb[3], bb[0]])
+        if poly_id:
+            created.append(poly_id)
 
-        if has_x:
-            dot_id = rs.AddTextDot(x_text, x_mid)
-            if dot_id:
-                created.append(dot_id)
-        if has_y:
-            dot_id = rs.AddTextDot(y_text, y_mid)
-            if dot_id:
-                created.append(dot_id)
-        if has_z:
-            dot_id = rs.AddTextDot(z_text, z_mid)
-            if dot_id:
-                created.append(dot_id)
+    if has_x:
+        dot_id = rs.AddTextDot(x_text, x_mid)
+        if dot_id:
+            created.append(dot_id)
+    if has_y:
+        dot_id = rs.AddTextDot(y_text, y_mid)
+        if dot_id:
+            created.append(dot_id)
+    if has_z:
+        dot_id = rs.AddTextDot(z_text, z_mid)
+        if dot_id:
+            created.append(dot_id)
 
-        if created:
-            group_name = rs.AddGroup()
-            if group_name:
-                rs.AddObjectsToGroup(created, group_name)
-            rs.ObjectColor(created, System.Drawing.Color.Black)
-    finally:
-        rs.EnableRedraw(True)
-        sc.doc.Views.Redraw()
+    if created:
+        group_name = rs.AddGroup()
+        if group_name:
+            rs.AddObjectsToGroup(created, group_name)
+        rs.ObjectColor(created, System.Drawing.Color.Black)
 
     desc = "volume" if is_volume else "area"
     unit_prefix = "cubic " if is_volume else "sq. "
@@ -153,6 +175,7 @@ def main():
         z_text = " | " + z_text
 
     print("Bounding box size:{}{}{}{}".format(x_text, y_text, z_text, av_text))
+    return True
 
 
 if __name__ == "__main__":
