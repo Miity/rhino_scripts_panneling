@@ -242,18 +242,24 @@ def part_box(objs, plane):
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def pick_objects(prompt, toggles):
+def pick_objects(prompt, toggles, numbers=()):
     """Selected object ids and {option name: value}; None on Esc.
 
-    toggles: [(option name, sticky key, default)] — Yes / No options of the selection prompt.
+    toggles: [(option name, sticky key, default)] — Yes / No options of the selection prompt,
+    numbers: the same for number options (0 or more).
     """
     options = [(name, key, Rhino.Input.Custom.OptionToggle(sc.sticky.get(key, default), "No", "Yes"))
                for name, key, default in toggles]
+
+    values_in = [(name, key, Rhino.Input.Custom.OptionDouble(sc.sticky.get(key, default), True, 0.0))
+                 for name, key, default in numbers]
 
     go = Rhino.Input.Custom.GetObject()
     go.SetCommandPrompt(prompt)
     for name, _, toggle in options:
         go.AddOptionToggle(name, toggle)
+    for name, _, number in values_in:
+        go.AddOptionDouble(name, number)
     go.GroupSelect = True
     go.SubObjectSelect = False
     go.EnableClearObjectsOnEntry(False)
@@ -274,8 +280,8 @@ def pick_objects(prompt, toggles):
         break
 
     values = {}
-    for name, key, toggle in options:
-        sc.sticky[key] = values[name] = toggle.CurrentValue
+    for name, key, option in options + values_in:
+        sc.sticky[key] = values[name] = option.CurrentValue
     return [ref.ObjectId for ref in go.Objects()], values
 
 

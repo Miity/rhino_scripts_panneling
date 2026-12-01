@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 """Panels laid out on the material, to see how it can be cut.
-Select panels, pick the material width (2500 / 2000 / 1500 mm or type any width), click the lower
-left corner: a rectangle of that width and of the length needed, with COPIES of the panels inside
-(the originals stay where they are). The width lies along CPlane X, the length along Y.
+Select panels, tick the material widths (W2500 / W2000 / W1500, Other — any width in mm, 0 — none),
+click the lower left corner: for every width a rectangle of that width and of the length needed,
+with COPIES of the panels inside (the originals stay where they are). Several widths are drawn side
+by side to compare them. The width lies along CPlane X, the length along Y.
 The places are the ones counted by BBoxSize (BoundingBoxWithSize_Rhino8_CPlane.pack): rectangles
 of the panels in rows, longest first, no gaps.
 A copy keeps its layer and properties; each panel copy is one group. The rectangle and its caption
-are one group on layer Material. A panel wider than the material is not copied (listed).
+are one group on layer Material. A panel wider than the material is not copied (listed, and named
+in the caption).
 """
 import math
 import os
@@ -22,26 +24,18 @@ sys.modules.pop("BoundingBoxWithSize_Rhino8_CPlane", None)  # Rhino keeps module
 import BoundingBoxWithSize_Rhino8_CPlane as B
 
 LAYER = "Material"
-WIDTH = "RollLayout_Width"  # sticky key of the material width, mm
+OTHER = "RollLayout_Other"  # sticky key of the typed width, mm
 CAPTION_GAP = 20.0  # mm between the rectangle and its caption
+SIDE_GAP = 500.0  # mm between two materials
 
 
-def ask_width():
-    """Material width in mm: click an option or type a number; None on Esc."""
-    gn = Rhino.Input.Custom.GetNumber()
-    gn.SetCommandPrompt("Material width, mm (type any width)")
-    gn.SetDefaultNumber(sc.sticky.get(WIDTH, B.ROLLS[0]))
-    gn.SetLowerLimit(0.0, True)
-    presets = dict((gn.AddOption("W%d" % roll), roll) for roll in B.ROLLS)
-    result = gn.Get()
-    if result == Rhino.Input.GetResult.Option:
-        width = presets[gn.OptionIndex()]
-    elif result == Rhino.Input.GetResult.Number:
-        width = gn.Number()
-    else:
-        return None
-    sc.sticky[WIDTH] = width
-    return width
+def chosen_widths(values):
+    """Material widths in mm from the switches W2500 / W2000 / W1500 and the number Other."""
+    widths = [roll for roll in B.ROLLS if values["W%d" % roll]]
+    other = values["Other"]
+    if other > 0 and other not in widths:
+        widths.append(other)
+    return widths
 
 
 def measure(parts, plane):
@@ -100,7 +94,7 @@ def add_material(width, length, plane, caption):
 
 
 def draw(panels, width_mm, rotate, plane, origin):
-    """Material rectangle at origin with the panel copies in it. Returns the report line or None."""
+    """Material rectangle at origin with the panel copies in it. Returns the caption or None."""
     to_mm = Rhino.RhinoMath.UnitScale(sc.doc.ModelUnitSystem, Rhino.UnitSystem.Millimeters)
     sizes = [((box[2] - box[0]) * to_mm, (box[3] - box[1]) * to_mm) for _, box in panels]
     wide = B.pack(sizes, width_mm, rotate)[2]
@@ -109,6 +103,7 @@ def draw(panels, width_mm, rotate, plane, origin):
             u"%d) %d x %d mm" % (n, round(sizes[n - 1][0]), round(sizes[n - 1][1])) for n in wide))
     fitting = [i for i in range(len(panels)) if i + 1 not in wide]
     if not fitting:
+        print(u"Rotolo %.2f m: no panel fits." % (width_mm / 1000.0))
         return None
     length, places, _ = B.pack([sizes[i] for i in fitting], width_mm, rotate)
 
@@ -118,23 +113,47 @@ def draw(panels, width_mm, rotate, plane, origin):
         ids, box = panels[i]
         copy_part(ids, box, plane, material.PointAt(x / to_mm, y / to_mm), turned)
     caption = u"Rotolo %.2f m: %.2f m" % (width_mm / 1000.0, length / 1000.0)
+    if wide:  # the length is not comparable without them
+        caption += u"\nnon entra: %s" % u", ".join(u"%d)" % n for n in wide)
     add_material(width_mm / to_mm, length / to_mm, material, caption)
-    return u"%s  (panels: %d of %d)" % (caption, len(fitting), len(panels))
+    return caption
+
+
+def draw_all(panels, widths, rotate, plane, origin):
+    """The layouts of all widths side by side along CPlane X. Returns the captions."""
+    to_doc = Rhino.RhinoMath.UnitScale(Rhino.UnitSystem.Millimeters, sc.doc.ModelUnitSystem)
+    start = Rhino.Geometry.Plane(plane)
+    start.Origin = origin
+    captions = []
+    offset = 0.0  # mm
+    for width in widths:
+        caption = draw(panels, width, rotate, plane, start.PointAt(offset * to_doc, 0))
+        if caption:
+            captions.append(caption)
+            offset += width + SIDE_GAP
+    return captions
 
 
 HELP = ("ByContour — Yes: each outer closed curve is one panel with all that lies in it; No: one per group.\n"
         "Rotate — Yes: panels may turn by 90 degrees; No: X lies across the material, Y along it.\n"
-        "W2500 / W2000 / W1500 — material width in mm, or type any other width.")
+        "W2500 / W2000 / W1500 — material widths in mm; every ticked one is drawn, side by side.\n"
+        "Other — one more width in mm (0 — none).")
 
 
 def main():
     print(HELP)
     picked = B.pick_objects("Pick panels to lay out on the material, Enter when done",
                             [("ByContour", "BBoxSize_ByContour", True),
-                             ("Rotate", "BBoxSize_Rotate", False)])
+                             ("Rotate", "BBoxSize_Rotate", False)]
+                            + [("W%d" % roll, "RollLayout_W%d" % roll, True) for roll in B.ROLLS],
+                            [("Other", OTHER, 0.0)])
     if not picked:
         return
     objs, values = picked
+    widths = chosen_widths(values)
+    if not widths:
+        print("No material width: tick W2500 / W2000 / W1500 or give Other.")
+        return
     view = sc.doc.Views.ActiveView
     if not view:
         print("No active view found.")
@@ -147,20 +166,17 @@ def main():
     if not panels:
         print("Nothing to lay out.")
         return
-    width = ask_width()
-    if width is None:
-        return
     origin = rs.GetPoint("Click the lower left corner of the material")
     if origin is None:
         return
     rs.EnableRedraw(False)
     try:
-        report = draw(panels, width, values["Rotate"], plane, origin)
+        captions = draw_all(panels, widths, values["Rotate"], plane, origin)
     finally:
         rs.EnableRedraw(True)
         sc.doc.Views.Redraw()
-    if report:
-        print(report)
+    for caption in captions:
+        print(caption.replace(u"\n", u"  "))
 
 
 if __name__ == "__main__":
