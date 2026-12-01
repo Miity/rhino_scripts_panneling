@@ -10,7 +10,8 @@ import System
 - Safer redraw handling
 - Creates bounding box / planar outline plus XYZ text dots
 - Sizes are shown in whole millimetres
-- Each group is measured on its own; an ungrouped object is measured alone
+- ByContour=Yes: each outer closed curve is a panel, measured with everything inside it
+- ByContour=No: each group is measured on its own; an ungrouped object is measured alone
 """
 
 
@@ -62,8 +63,107 @@ def split_by_group(obj_ids):
     return [parts[key] for key in order]
 
 
+def curve_points(curve, count):
+    params = curve.DivideByCount(count, True) or []
+    return [curve.PointAt(t) for t in params]
+
+
+def is_inside(contour, point, plane, tol):
+    containment = contour.Contains(point, plane, tol)
+    return containment in (Rhino.Geometry.PointContainment.Inside,
+                           Rhino.Geometry.PointContainment.Coincident)
+
+
+def split_by_contour(items, plane, tol):
+    """items: (id, geometry). One list per outer closed curve, with all that lies in it.
+
+    Returns (parts, number of objects outside every contour).
+    """
+    closed = []
+    rest = []
+    for obj_id, geo in items:
+        if isinstance(geo, Rhino.Geometry.Curve) and geo.IsClosed:
+            size = geo.GetBoundingBox(plane).Diagonal
+            closed.append((size.X * size.Y, obj_id, geo))
+        else:
+            rest.append((obj_id, geo))
+    closed.sort(key=lambda c: c[0], reverse=True)
+
+    panels = []  # (outer curve, ids)
+    for _, obj_id, curve in closed:
+        points = curve_points(curve, 32)
+        for outer, ids in panels:
+            # every point: a neighbour that only shares an edge stays its own panel
+            if all(is_inside(outer, pt, plane, tol) for pt in points):
+                ids.append(obj_id)
+                break
+        else:
+            panels.append((curve, [obj_id]))
+
+    outside = 0
+    for obj_id, geo in rest:
+        if isinstance(geo, Rhino.Geometry.Curve):
+            middle = curve_points(geo, 2)
+        elif isinstance(geo, Rhino.Geometry.TextDot):
+            middle = [geo.Point]
+        else:
+            middle = [geo.GetBoundingBox(True).Center]
+        # the middle first: a notch sticking out of the cut line has its ends outside
+        ordered = middle[1:2] + middle[:1] + middle[2:]
+        found = None
+        for pt in ordered:
+            for outer, ids in panels:
+                if is_inside(outer, pt, plane, tol):
+                    found = ids
+                    break
+            if found is not None:
+                break
+        if found is None:
+            outside += 1
+        else:
+            found.append(obj_id)
+
+    return [ids for _, ids in panels], outside
+
+
+def pick_objects():
+    """Selected object ids and the ByContour switch, or (None, None) on Esc."""
+    key = "BBoxSize_ByContour"
+    by_contour = Rhino.Input.Custom.OptionToggle(sc.sticky.get(key, True), "No", "Yes")
+
+    go = Rhino.Input.Custom.GetObject()
+    go.SetCommandPrompt("Pick objects for bounding box, Enter when done")
+    go.AddOptionToggle("ByContour", by_contour)
+    go.GroupSelect = True
+    go.SubObjectSelect = False
+    go.EnableClearObjectsOnEntry(False)
+    go.EnableUnselectObjectsOnExit(False)
+    go.DeselectAllBeforePostSelect = False
+
+    while True:
+        result = go.GetMultiple(1, 0)
+        if result == Rhino.Input.GetResult.Option:
+            go.EnablePreSelect(False, True)
+            continue
+        if go.CommandResult() != Rhino.Commands.Result.Success:
+            return None, None
+        if go.ObjectsWerePreselected:
+            # wait for Enter, so that the option can be switched
+            go.EnablePreSelect(False, True)
+            continue
+        break
+
+    sc.sticky[key] = by_contour.CurrentValue
+    return [ref.ObjectId for ref in go.Objects()], by_contour.CurrentValue
+
+
+HELP = ("ByContour — Yes: each outer closed curve is one panel, measured with all that lies in it; "
+        "No: each group is measured on its own, an ungrouped object alone.")
+
+
 def main():
-    objs = rs.GetObjects("Pick objects for bounding box", preselect=True)
+    print(HELP)
+    objs, by_contour = pick_objects()
     if not objs:
         return
 
@@ -73,7 +173,16 @@ def main():
         return
 
     plane = view.ActiveViewport.ConstructionPlane()
-    parts = split_by_group(objs)
+    if by_contour:
+        items = [(i, sc.doc.Objects.Find(i).Geometry) for i in objs]
+        parts, outside = split_by_contour(items, plane, sc.doc.ModelAbsoluteTolerance)
+        if not parts:
+            print("No closed curves selected. Switch ByContour to No to measure by groups.")
+            return
+        if outside:
+            print("{} object(s) outside every contour were not measured.".format(outside))
+    else:
+        parts = split_by_group(objs)
 
     failed = 0
     rs.EnableRedraw(False)
