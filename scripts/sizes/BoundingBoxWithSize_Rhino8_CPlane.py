@@ -1,4 +1,7 @@
 # -*- coding: utf-8 -*-
+import os
+import sys
+
 import rhinoscriptsyntax as rs
 import scriptcontext as sc
 import Rhino
@@ -12,7 +15,19 @@ import System
 - Sizes are shown in whole millimetres
 - ByContour=Yes: each outer closed curve is a panel, measured with everything inside it
 - ByContour=No: each group is measured on its own; an ungrouped object is measured alone
+- Text=Yes: a text object with the list of all sizes and the material in square metres
 """
+
+# panel order — from scripts/parts/Panels.py, text styles — from scripts/markup/PatternTextStyles.py
+_SCRIPTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+for _folder in ("parts", "markup"):
+    sys.path.insert(0, os.path.join(_SCRIPTS, _folder))
+for _m in ("Panels", "PatternTextStyles"):  # Rhino keeps modules from the first run for the session
+    sys.modules.pop(_m, None)
+from Panels import reading_order
+import PatternTextStyles
+
+STYLE = "BBoxSizeList"  # sticky key of the list's text style
 
 
 def get_display_mode_by_name(mode_name):
@@ -126,14 +141,46 @@ def split_by_contour(items, plane, tol):
     return [ids for _, ids in panels], outside
 
 
+def list_text(sizes):
+    """sizes: [(width, height)] in mm → numbered list; the material is the sum of the rectangles."""
+    lines = []
+    total = 0.0
+    for number, (width, height) in enumerate(sizes, 1):
+        area = width * height / 1e6
+        total += area
+        lines.append(u"{}) {} x {} mm = {:.2f} mq".format(number, int(round(width)), int(round(height)), area))
+    lines.append(u"Totale ({}): {:.2f} mq".format(len(sizes), total))
+    return u"\n".join(lines)
+
+
+def add_list(text, plane):
+    """Text object with its top left corner at the plane origin."""
+    style = PatternTextStyles.label_style(sc.doc, STYLE)
+    entity = Rhino.Geometry.TextEntity.Create(text, plane, style, False, 0, 0)
+    entity.TextHorizontalAlignment = Rhino.DocObjects.TextHorizontalAlignment.Left
+    entity.TextVerticalAlignment = Rhino.DocObjects.TextVerticalAlignment.Top
+    return sc.doc.Objects.AddText(entity)
+
+
+def part_box(objs, plane):
+    """(xmin, ymin, xmax, ymax) of the objects in plane coordinates."""
+    points = [plane.RemapToPlaneSpace(pt)[1] for pt in rs.BoundingBox(objs, plane)]
+    xs = [pt.X for pt in points]
+    ys = [pt.Y for pt in points]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 def pick_objects():
-    """Selected object ids and the ByContour switch, or (None, None) on Esc."""
+    """Selected object ids and the switches ByContour, Text; (None, None, None) on Esc."""
     key = "BBoxSize_ByContour"
+    text_key = "BBoxSize_Text"
     by_contour = Rhino.Input.Custom.OptionToggle(sc.sticky.get(key, True), "No", "Yes")
+    as_text = Rhino.Input.Custom.OptionToggle(sc.sticky.get(text_key, False), "No", "Yes")
 
     go = Rhino.Input.Custom.GetObject()
     go.SetCommandPrompt("Pick objects for bounding box, Enter when done")
     go.AddOptionToggle("ByContour", by_contour)
+    go.AddOptionToggle("Text", as_text)
     go.GroupSelect = True
     go.SubObjectSelect = False
     go.EnableClearObjectsOnEntry(False)
@@ -146,7 +193,7 @@ def pick_objects():
             go.EnablePreSelect(False, True)
             continue
         if go.CommandResult() != Rhino.Commands.Result.Success:
-            return None, None
+            return None, None, None
         if go.ObjectsWerePreselected:
             # wait for Enter, so that the option can be switched
             go.EnablePreSelect(False, True)
@@ -154,16 +201,19 @@ def pick_objects():
         break
 
     sc.sticky[key] = by_contour.CurrentValue
-    return [ref.ObjectId for ref in go.Objects()], by_contour.CurrentValue
+    sc.sticky[text_key] = as_text.CurrentValue
+    return [ref.ObjectId for ref in go.Objects()], by_contour.CurrentValue, as_text.CurrentValue
 
 
 HELP = ("ByContour — Yes: each outer closed curve is one panel, measured with all that lies in it; "
-        "No: each group is measured on its own, an ungrouped object alone.")
+        "No: each group is measured on its own, an ungrouped object alone.\n"
+        "Text — Yes: boxes are numbered and a text list of sizes with the total material "
+        "(sum of the rectangles, square metres) is put where you click.")
 
 
 def main():
     print(HELP)
-    objs, by_contour = pick_objects()
+    objs, by_contour, as_text = pick_objects()
     if not objs:
         return
 
@@ -184,11 +234,19 @@ def main():
     else:
         parts = split_by_group(objs)
 
+    if as_text:  # numbers go in reading order
+        boxes = dict((i, part_box(part, plane)) for i, part in enumerate(parts))
+        parts = [parts[i] for i in reading_order(boxes)]
+
     failed = 0
+    sizes = []
     rs.EnableRedraw(False)
     try:
         for part in parts:
-            if not add_size_box(part, plane):
+            size = add_size_box(part, plane, "{}) ".format(len(sizes) + 1) if as_text else "")
+            if size:
+                sizes.append(size)
+            else:
                 failed += 1
     finally:
         rs.EnableRedraw(True)
@@ -197,11 +255,22 @@ def main():
     if failed:
         print("Bounding box creation failed for {} of {}.".format(failed, len(parts)))
 
+    if as_text and sizes:
+        text = list_text(sizes)
+        print(text)
+        point = rs.GetPoint("Click where to put the list (Esc - no text object)")
+        if point:
+            place = Rhino.Geometry.Plane(plane)
+            place.Origin = point
+            add_list(text, place)
+            sc.doc.Views.Redraw()
 
-def add_size_box(objs, plane):
+
+def add_size_box(objs, plane, number=""):
+    """Box with size dots; (width, height) in mm for the list, None if nothing to measure."""
     bb = rs.BoundingBox(objs, plane)
     if not bb:
-        return False
+        return None
 
     to_mm = Rhino.RhinoMath.UnitScale(sc.doc.ModelUnitSystem, Rhino.UnitSystem.Millimeters)
     tol = sc.doc.ModelAbsoluteTolerance
@@ -215,7 +284,7 @@ def add_size_box(objs, plane):
     has_z = z_len >= tol
 
     if int(has_x) + int(has_y) + int(has_z) < 2:
-        return False
+        return None
 
     is_volume = has_x and has_y and has_z
     if not has_x:
@@ -234,6 +303,13 @@ def add_size_box(objs, plane):
     x_text = "X {}".format(int(round(x_len * to_mm))) if has_x else ""
     y_text = "Y {}".format(int(round(y_len * to_mm))) if has_y else ""
     z_text = "Z {}".format(int(round(z_len * to_mm))) if has_z else ""
+
+    flat = [v * to_mm for v, has in ((x_len, has_x), (y_len, has_y), (z_len, has_z)) if has]
+    if number:
+        if has_x:
+            x_text = number + x_text
+        else:
+            y_text = number + y_text
 
     created = []
     if is_volume:
@@ -284,7 +360,7 @@ def add_size_box(objs, plane):
         z_text = " | " + z_text
 
     print("Bounding box size:{}{}{}{}".format(x_text, y_text, z_text, av_text))
-    return True
+    return flat[0], flat[1]
 
 
 if __name__ == "__main__":

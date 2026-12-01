@@ -43,6 +43,17 @@ def bbox(crv, plane):
     return b.Min.X, b.Min.Y, b.Max.X, b.Max.Y
 
 
+def reading_order(boxes):
+    """Keys of {key: (xmin, ymin, xmax, ymax)}: rows top to bottom, left to right within a row."""
+    order, rows = sorted(boxes, key=lambda i: -boxes[i][3]), []
+    for i in order:  # new row when the panel top is below the bottom of the first panel of the current row
+        if rows and boxes[i][3] > boxes[rows[-1][0]][1]:
+            rows[-1].append(i)
+        else:
+            rows.append([i])
+    return [i for row in rows for i in sorted(row, key=lambda k: boxes[k][0])]
+
+
 def classify(curves, plane, tol):
     """[(i, [hole indices])] — outer panels in reading order: rows top to bottom, left to right within a row."""
     holes = {}
@@ -59,13 +70,7 @@ def classify(curves, plane, tol):
         else:
             holes.setdefault(parent, []).append(i)
     boxes = dict((i, bbox(curves[i], plane)) for i in outer)
-    order, rows = sorted(outer, key=lambda i: -boxes[i][3]), []
-    for i in order:  # new row when the panel top is below the bottom of the first panel of the current row
-        if rows and boxes[i][3] > boxes[rows[-1][0]][1]:
-            rows[-1].append(i)
-        else:
-            rows.append([i])
-    return [(i, holes.get(i, [])) for row in rows for i in sorted(row, key=lambda k: boxes[k][0])]
+    return [(i, holes.get(i, [])) for i in reading_order(boxes)]
 
 
 def layer():

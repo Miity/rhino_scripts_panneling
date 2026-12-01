@@ -69,7 +69,7 @@ before it) without leaving the command; a number given in that click is reused. 
 **Sizes** — `scripts/sizes/`
 | Button | Left click | Right click |
 |---|---|---|
-| BBoxSize | bounding box in the CPlane with XYZ sizes (whole mm). `ByContour=Yes`: one per outer closed curve with all that lies in it; `No`: one per group, an ungrouped object alone | BBoxCenterLines — flat box + two centre lines |
+| BBoxSize | bounding box in the CPlane with XYZ sizes (whole mm). `ByContour=Yes`: one per outer closed curve with all that lies in it; `No`: one per group, an ungrouped object alone. `Text=Yes`: boxes numbered + a text list of sizes with the total material in m² (sum of the rectangles), placed at a click | BBoxCenterLines — flat box + two centre lines |
 | LabelSizes | label the size inside each closed curve | — |
 | Rect1340 | rectangle 1340 × 6658 centred on the CPlane | — |
 
