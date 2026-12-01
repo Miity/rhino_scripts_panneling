@@ -70,6 +70,7 @@ before it) without leaving the command; a number given in that click is reused. 
 | Button | Left click | Right click |
 |---|---|---|
 | BBoxSize | bounding box in the CPlane with XYZ sizes (whole mm). `ByContour=Yes`: one per outer closed curve with all that lies in it; `No`: one per group, an ungrouped object alone. `Text=Yes`: boxes numbered + a text list of sizes with the total material in m² (sum of the rectangles) + length needed from rolls 2.50 / 2.00 / 1.50 m (rectangles in rows, no gaps, rough estimate; `Rotate=Yes` lets panels turn 90°, `No` — X across the roll), placed at a click | BBoxCenterLines — flat box + two centre lines |
+| RollLayout | copies of the panels laid out on a material rectangle: width `W2500` / `W2000` / `W1500` or typed (mm), click its lower left corner; same panels (`ByContour`), `Rotate` and places as the roll length of BBoxSize (rectangles in rows, no gaps); width along CPlane X; originals stay, each copy keeps its layer, rectangle + caption on layer `Material` | — |
 | LabelSizes | label the size inside each closed curve | — |
 | Rect1340 | rectangle 1340 × 6658 centred on the CPlane | — |
 

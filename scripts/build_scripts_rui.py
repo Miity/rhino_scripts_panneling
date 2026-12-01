@@ -28,6 +28,7 @@ GROUPS = [
     (u"Sizes", u"Sizes and extents", [
         (u"BBoxSize", u"Bounding box in the CPlane with XYZ sizes", py("sizes/BoundingBoxWithSize_Rhino8_CPlane.py"),
          (u"BBoxCenterLines", u"Flat box in the CPlane + two centre lines", py("sizes/BoundingBoxCenterLines.py"))),
+        (u"RollLayout", u"Copies of panels laid out on material of the chosen width", py("sizes/RollLayout.py"), None),
         (u"LabelSizes", u"Size label inside each closed curve", py("sizes/LabelClosedCurveSizes.py"), None),
         (u"Rect1340", u"Rectangle 1340 × 6658 centred at a click", py("sizes/draw_centered_rectangle.py"), None),
     ]),
@@ -111,6 +112,7 @@ IT = {
     u"Sizes": (u"Misure", u"Misure e ingombri"),
     u"BBoxSize": (u"Ingombro", u"Ingombro nel CPlane con le misure XYZ"),
     u"BBoxCenterLines": (u"AssiIngombro", u"Riquadro piatto nel CPlane + due mezzerie"),
+    u"RollLayout": (u"SulRotolo", u"Copie dei pannelli disposte sul materiale della larghezza scelta"),
     u"LabelSizes": (u"ScriviMisure", u"Misura dentro ogni curva chiusa"),
     u"Rect1340": (u"Rett1340", u"Rettangolo 1340 × 6658 centrato nel clic"),
     u"Curves": (u"Curve", u"Modifica delle curve"),

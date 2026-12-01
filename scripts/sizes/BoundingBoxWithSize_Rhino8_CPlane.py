@@ -145,47 +145,65 @@ def split_by_contour(items, plane, tol):
 
 
 def shelves(pieces, roll):
-    """pieces: [(across, along)] mm, all not wider than the roll. Length of roll used, mm.
+    """pieces: [(across, along)] mm, all not wider than the roll.
 
+    Returns (length of roll used, [(x across, y along)] — lower left corner of every piece).
     ponytail: rectangles in rows, longest first, no nesting into each other's free corners and
     no gap between them; a real nesting (OpenNest) on the contours would be the upgrade.
     """
-    rows = []  # [free width, row length]
-    for across, along in sorted(pieces, key=lambda p: (p[1], p[0]), reverse=True):
+    rows = []  # [free width, row length, row start]
+    places = [None] * len(pieces)
+    used = 0.0
+    for i in sorted(range(len(pieces)), key=lambda k: (pieces[k][1], pieces[k][0]), reverse=True):
+        across, along = pieces[i]
         for row in rows:
             if across <= row[0] + FIT:
-                row[0] -= across
                 break
         else:
-            rows.append([roll - across, along])
-    return sum(row[1] for row in rows)
+            row = [roll, along, used]
+            rows.append(row)
+            used += along
+        places[i] = (roll - row[0], row[2])
+        row[0] -= across
+    return used, places
 
 
-def roll_length(sizes, roll, rotate):
-    """(length in mm, []) or (None, numbers of the panels wider than the roll).
+def pack(sizes, roll, rotate):
+    """(length in mm, [(x, y, turned)], []) or (None, None, numbers of the panels wider than the roll).
 
     sizes: [(width, height)]; the width lies across the roll. rotate: a panel may turn by 90 degrees.
     """
-    turns = [list(sizes)]
+    kept = [False] * len(sizes)
+    choices = [kept]
     if rotate:  # as drawn, every long side across the roll, every long side along it: the shortest wins
-        turns.append([(max(s), min(s)) for s in sizes])
-        turns.append([(min(s), max(s)) for s in sizes])
-    lengths = []
-    for turn in turns:
+        choices.append([h > w for w, h in sizes])
+        choices.append([w > h for w, h in sizes])
+    best = None
+    for choice in choices:
+        turned = list(choice)
         pieces = []
-        for across, along in turn:
+        for i, (width, height) in enumerate(sizes):
+            across = height if turned[i] else width
             if across > roll + FIT and rotate:
-                across, along = along, across
-            pieces.append((across, along))
-        wide = [n for n, p in enumerate(pieces, 1) if p[0] > roll + FIT]
+                turned[i] = not turned[i]
+            pieces.append((height, width) if turned[i] else (width, height))
+        wide = [n for n, piece in enumerate(pieces, 1) if piece[0] > roll + FIT]
         if wide:
             if not rotate:
-                return None, wide
+                return None, None, wide
             continue
-        lengths.append(shelves(pieces, roll))
-    if lengths:
-        return min(lengths), []
-    return None, [n for n, s in enumerate(sizes, 1) if min(s) > roll + FIT]
+        length, places = shelves(pieces, roll)
+        if best is None or length < best[0]:
+            best = (length, [(x, y, t) for (x, y), t in zip(places, turned)])
+    if best:
+        return best[0], best[1], []
+    return None, None, [n for n, size in enumerate(sizes, 1) if min(size) > roll + FIT]
+
+
+def roll_length(sizes, roll, rotate):
+    """(length in mm, []) or (None, numbers of the panels wider than the roll)."""
+    length, _, wide = pack(sizes, roll, rotate)
+    return length, wide
 
 
 def list_text(sizes, rotate=False):
@@ -224,20 +242,18 @@ def part_box(objs, plane):
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def pick_objects():
-    """Selected object ids and the switches ByContour, Text, Rotate; None on Esc."""
-    key = "BBoxSize_ByContour"
-    text_key = "BBoxSize_Text"
-    by_contour = Rhino.Input.Custom.OptionToggle(sc.sticky.get(key, True), "No", "Yes")
-    as_text = Rhino.Input.Custom.OptionToggle(sc.sticky.get(text_key, False), "No", "Yes")
-    rotate_key = "BBoxSize_Rotate"
-    rotate = Rhino.Input.Custom.OptionToggle(sc.sticky.get(rotate_key, False), "No", "Yes")
+def pick_objects(prompt, toggles):
+    """Selected object ids and {option name: value}; None on Esc.
+
+    toggles: [(option name, sticky key, default)] — Yes / No options of the selection prompt.
+    """
+    options = [(name, key, Rhino.Input.Custom.OptionToggle(sc.sticky.get(key, default), "No", "Yes"))
+               for name, key, default in toggles]
 
     go = Rhino.Input.Custom.GetObject()
-    go.SetCommandPrompt("Pick objects for bounding box, Enter when done")
-    go.AddOptionToggle("ByContour", by_contour)
-    go.AddOptionToggle("Text", as_text)
-    go.AddOptionToggle("Rotate", rotate)
+    go.SetCommandPrompt(prompt)
+    for name, _, toggle in options:
+        go.AddOptionToggle(name, toggle)
     go.GroupSelect = True
     go.SubObjectSelect = False
     go.EnableClearObjectsOnEntry(False)
@@ -257,11 +273,24 @@ def pick_objects():
             continue
         break
 
-    sc.sticky[key] = by_contour.CurrentValue
-    sc.sticky[text_key] = as_text.CurrentValue
-    sc.sticky[rotate_key] = rotate.CurrentValue
-    ids = [ref.ObjectId for ref in go.Objects()]
-    return ids, by_contour.CurrentValue, as_text.CurrentValue, rotate.CurrentValue
+    values = {}
+    for name, key, toggle in options:
+        sc.sticky[key] = values[name] = toggle.CurrentValue
+    return [ref.ObjectId for ref in go.Objects()], values
+
+
+def split_parts(objs, plane, by_contour):
+    """Selected objects as panels: by outer contours or by groups; None if there is no contour."""
+    if not by_contour:
+        return split_by_group(objs)
+    items = [(i, sc.doc.Objects.Find(i).Geometry) for i in objs]
+    parts, outside = split_by_contour(items, plane, sc.doc.ModelAbsoluteTolerance)
+    if not parts:
+        print("No closed curves selected. Switch ByContour to No to measure by groups.")
+        return None
+    if outside:
+        print("{} object(s) outside every contour were left out.".format(outside))
+    return parts
 
 
 HELP = ("ByContour — Yes: each outer closed curve is one panel, measured with all that lies in it; "
@@ -273,10 +302,14 @@ HELP = ("ByContour — Yes: each outer closed curve is one panel, measured with 
 
 def main():
     print(HELP)
-    picked = pick_objects()
+    picked = pick_objects("Pick objects for bounding box, Enter when done",
+                          [("ByContour", "BBoxSize_ByContour", True),
+                           ("Text", "BBoxSize_Text", False),
+                           ("Rotate", "BBoxSize_Rotate", False)])
     if not picked:
         return
-    objs, by_contour, as_text, rotate = picked
+    objs, values = picked
+    as_text, rotate = values["Text"], values["Rotate"]
 
     view = sc.doc.Views.ActiveView
     if not view:
@@ -284,16 +317,9 @@ def main():
         return
 
     plane = view.ActiveViewport.ConstructionPlane()
-    if by_contour:
-        items = [(i, sc.doc.Objects.Find(i).Geometry) for i in objs]
-        parts, outside = split_by_contour(items, plane, sc.doc.ModelAbsoluteTolerance)
-        if not parts:
-            print("No closed curves selected. Switch ByContour to No to measure by groups.")
-            return
-        if outside:
-            print("{} object(s) outside every contour were not measured.".format(outside))
-    else:
-        parts = split_by_group(objs)
+    parts = split_parts(objs, plane, values["ByContour"])
+    if not parts:
+        return
 
     if as_text:  # numbers go in reading order
         boxes = dict((i, part_box(part, plane)) for i, part in enumerate(parts))
