@@ -7,7 +7,7 @@ above another, left ends aligned, to compare them. The length lies along CPlane 
 The places are the ones counted by BBoxSize (BoundingBoxWithSize_Rhino8_CPlane.pack): rectangles
 of the panels in rows, longest first, no gaps.
 A copy keeps its layer and properties; each panel copy is one group. The rectangle and its caption
-are one group on layer Material. A panel wider than the material is not copied (listed, and named
+(a TextDot in the middle of the left edge) are one group on layer Material. A panel wider than the material is not copied (listed, and named
 in the caption).
 """
 import math
@@ -25,8 +25,7 @@ import BoundingBoxWithSize_Rhino8_CPlane as B
 
 LAYER = "Material"
 OTHER = "RollLayout_Other"  # sticky key of the typed width, mm
-CAPTION_GAP = 20.0  # mm between the rectangle and its caption
-STACK_GAP = 500.0  # mm between two materials, the caption of the upper one is in it
+STACK_GAP = 500.0  # mm between two materials
 
 
 def chosen_widths(values):
@@ -73,16 +72,13 @@ def copy_part(ids, box, plane, target, turned):
 
 
 def add_material(length, width, plane, caption):
-    """Material rectangle (document units) with its lower left corner at the plane origin + caption."""
+    """Material rectangle (document units) with its lower left corner at the plane origin + caption dot."""
     if not rs.IsLayer(LAYER):
         rs.AddLayer(LAYER)
     layer = sc.doc.Layers.FindByFullPath(LAYER, -1)
     rectangle = Rhino.Geometry.Rectangle3d(plane, length, width)
     rect_id = sc.doc.Objects.AddCurve(rectangle.ToNurbsCurve())
-    to_doc = Rhino.RhinoMath.UnitScale(Rhino.UnitSystem.Millimeters, sc.doc.ModelUnitSystem)
-    below = Rhino.Geometry.Plane(plane)
-    below.Origin = plane.PointAt(0, -CAPTION_GAP * to_doc)
-    ids = [rect_id, B.add_list(caption, below)]
+    ids = [rect_id, sc.doc.Objects.AddTextDot(caption, plane.PointAt(0, width / 2.0))]  # seen at any zoom
     for obj_id in ids:
         attrs = sc.doc.Objects.FindId(obj_id).Attributes.Duplicate()
         attrs.LayerIndex = layer
