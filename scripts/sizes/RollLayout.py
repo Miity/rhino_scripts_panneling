@@ -2,8 +2,8 @@
 """Panels laid out on the material, to see how it can be cut.
 Select panels, tick the material widths (W2500 / W2000 / W1500, Other — any width in mm, 0 — none),
 click the lower left corner: for every width a rectangle of that width and of the length needed,
-with COPIES of the panels inside (the originals stay where they are). Several widths are drawn side
-by side to compare them. The width lies along CPlane X, the length along Y.
+with COPIES of the panels inside (the originals stay where they are). Several widths are drawn one
+above another, left ends aligned, to compare them. The length lies along CPlane X, the width along Y.
 The places are the ones counted by BBoxSize (BoundingBoxWithSize_Rhino8_CPlane.pack): rectangles
 of the panels in rows, longest first, no gaps.
 A copy keeps its layer and properties; each panel copy is one group. The rectangle and its caption
@@ -26,7 +26,7 @@ import BoundingBoxWithSize_Rhino8_CPlane as B
 LAYER = "Material"
 OTHER = "RollLayout_Other"  # sticky key of the typed width, mm
 CAPTION_GAP = 20.0  # mm between the rectangle and its caption
-SIDE_GAP = 500.0  # mm between two materials
+STACK_GAP = 500.0  # mm between two materials, the caption of the upper one is in it
 
 
 def chosen_widths(values):
@@ -72,12 +72,12 @@ def copy_part(ids, box, plane, target, turned):
     return new_ids
 
 
-def add_material(width, length, plane, caption):
+def add_material(length, width, plane, caption):
     """Material rectangle (document units) with its lower left corner at the plane origin + caption."""
     if not rs.IsLayer(LAYER):
         rs.AddLayer(LAYER)
     layer = sc.doc.Layers.FindByFullPath(LAYER, -1)
-    rectangle = Rhino.Geometry.Rectangle3d(plane, width, length)
+    rectangle = Rhino.Geometry.Rectangle3d(plane, length, width)
     rect_id = sc.doc.Objects.AddCurve(rectangle.ToNurbsCurve())
     to_doc = Rhino.RhinoMath.UnitScale(Rhino.UnitSystem.Millimeters, sc.doc.ModelUnitSystem)
     below = Rhino.Geometry.Plane(plane)
@@ -115,28 +115,28 @@ def draw(panels, width_mm, rotate, plane, origin):
     caption = u"Rotolo %.2f m: %.2f m" % (width_mm / 1000.0, length / 1000.0)
     if wide:  # the length is not comparable without them
         caption += u"\nnon entra: %s" % u", ".join(u"%d)" % n for n in wide)
-    add_material(width_mm / to_mm, length / to_mm, material, caption)
+    add_material(length / to_mm, width_mm / to_mm, material, caption)
     return caption
 
 
 def draw_all(panels, widths, rotate, plane, origin):
-    """The layouts of all widths side by side along CPlane X. Returns the captions."""
+    """The layouts of all widths one above another along CPlane Y. Returns the captions."""
     to_doc = Rhino.RhinoMath.UnitScale(Rhino.UnitSystem.Millimeters, sc.doc.ModelUnitSystem)
     start = Rhino.Geometry.Plane(plane)
     start.Origin = origin
     captions = []
     offset = 0.0  # mm
     for width in widths:
-        caption = draw(panels, width, rotate, plane, start.PointAt(offset * to_doc, 0))
+        caption = draw(panels, width, rotate, plane, start.PointAt(0, offset * to_doc))
         if caption:
             captions.append(caption)
-            offset += width + SIDE_GAP
+            offset += width + STACK_GAP
     return captions
 
 
 HELP = ("ByContour — Yes: each outer closed curve is one panel with all that lies in it; No: one per group.\n"
-        "Rotate — Yes: panels may turn by 90 degrees; No: X lies across the material, Y along it.\n"
-        "W2500 / W2000 / W1500 — material widths in mm; every ticked one is drawn, side by side.\n"
+        "Rotate — Yes: panels may turn by 90 degrees; No: X lies along the material, Y across it.\n"
+        "W2500 / W2000 / W1500 — material widths in mm; every ticked one is drawn, one above another.\n"
         "Other — one more width in mm (0 — none).")
 
 

@@ -171,8 +171,10 @@ def shelves(pieces, roll):
 def pack(sizes, roll, rotate):
     """(length in mm, [(x, y, turned)], []) or (None, None, numbers of the panels wider than the roll).
 
-    sizes: [(width, height)]; the width lies across the roll. rotate: a panel may turn by 90 degrees.
+    sizes: [(size along X, size along Y)]. The roll runs along X: its length is X, its width is Y.
+    x, y: lower left corner of a panel on the roll. rotate: a panel may turn by 90 degrees.
     """
+    sizes = [(y, x) for x, y in sizes]  # below: (across the roll, along it)
     kept = [False] * len(sizes)
     choices = [kept]
     if rotate:  # as drawn, every long side across the roll, every long side along it: the shortest wins
@@ -194,7 +196,7 @@ def pack(sizes, roll, rotate):
             continue
         length, places = shelves(pieces, roll)
         if best is None or length < best[0]:
-            best = (length, [(x, y, t) for (x, y), t in zip(places, turned)])
+            best = (length, [(along, across, t) for (across, along), t in zip(places, turned)])
     if best:
         return best[0], best[1], []
     return None, None, [n for n, size in enumerate(sizes, 1) if min(size) > roll + FIT]
@@ -303,7 +305,7 @@ HELP = ("ByContour — Yes: each outer closed curve is one panel, measured with 
         "No: each group is measured on its own, an ungrouped object alone.\n"
         "Text — Yes: boxes are numbered and a text list of sizes with the total material "
         "(sum of the rectangles, square metres) and the length of roll 2.50 / 2.00 / 1.50 m is put where you click.\n"
-        "Rotate — for the roll length, Yes: panels may turn by 90 degrees; No: X lies across the roll, Y along it.")
+        "Rotate — for the roll length, Yes: panels may turn by 90 degrees; No: X lies along the roll, Y across it.")
 
 
 def main():
