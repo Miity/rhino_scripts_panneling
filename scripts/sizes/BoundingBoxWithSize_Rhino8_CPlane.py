@@ -15,7 +15,8 @@ import System
 - Sizes are shown in whole millimetres
 - ByContour=Yes: each outer closed curve is a panel, measured with everything inside it
 - ByContour=No: each group is measured on its own; an ungrouped object is measured alone
-- Text=Yes: a text object with the list of all sizes and the material in square metres
+- Text=Yes: a text object with the list of all sizes, the material in square metres and the
+  length needed from rolls 2.50 / 2.00 / 1.50 m
 """
 
 # panel order — from scripts/parts/Panels.py, text styles — from scripts/markup/PatternTextStyles.py
@@ -28,6 +29,8 @@ from Panels import reading_order
 import PatternTextStyles
 
 STYLE = "BBoxSizeList"  # sticky key of the list's text style
+ROLLS = (2500.0, 2000.0, 1500.0)  # material widths, mm
+FIT = 0.5  # mm: a panel as wide as the roll still fits
 
 
 def get_display_mode_by_name(mode_name):
@@ -141,7 +144,51 @@ def split_by_contour(items, plane, tol):
     return [ids for _, ids in panels], outside
 
 
-def list_text(sizes):
+def shelves(pieces, roll):
+    """pieces: [(across, along)] mm, all not wider than the roll. Length of roll used, mm.
+
+    ponytail: rectangles in rows, longest first, no nesting into each other's free corners and
+    no gap between them; a real nesting (OpenNest) on the contours would be the upgrade.
+    """
+    rows = []  # [free width, row length]
+    for across, along in sorted(pieces, key=lambda p: (p[1], p[0]), reverse=True):
+        for row in rows:
+            if across <= row[0] + FIT:
+                row[0] -= across
+                break
+        else:
+            rows.append([roll - across, along])
+    return sum(row[1] for row in rows)
+
+
+def roll_length(sizes, roll, rotate):
+    """(length in mm, []) or (None, numbers of the panels wider than the roll).
+
+    sizes: [(width, height)]; the width lies across the roll. rotate: a panel may turn by 90 degrees.
+    """
+    turns = [list(sizes)]
+    if rotate:  # as drawn, every long side across the roll, every long side along it: the shortest wins
+        turns.append([(max(s), min(s)) for s in sizes])
+        turns.append([(min(s), max(s)) for s in sizes])
+    lengths = []
+    for turn in turns:
+        pieces = []
+        for across, along in turn:
+            if across > roll + FIT and rotate:
+                across, along = along, across
+            pieces.append((across, along))
+        wide = [n for n, p in enumerate(pieces, 1) if p[0] > roll + FIT]
+        if wide:
+            if not rotate:
+                return None, wide
+            continue
+        lengths.append(shelves(pieces, roll))
+    if lengths:
+        return min(lengths), []
+    return None, [n for n, s in enumerate(sizes, 1) if min(s) > roll + FIT]
+
+
+def list_text(sizes, rotate=False):
     """sizes: [(width, height)] in mm → numbered list; the material is the sum of the rectangles."""
     lines = []
     total = 0.0
@@ -150,6 +197,13 @@ def list_text(sizes):
         total += area
         lines.append(u"{}) {} x {} mm = {:.2f} mq".format(number, int(round(width)), int(round(height)), area))
     lines.append(u"Totale ({}): {:.2f} mq".format(len(sizes), total))
+    for roll in ROLLS:
+        length, wide = roll_length(sizes, roll, rotate)
+        if wide:
+            need = u"non entra: {}".format(u", ".join(u"{})".format(n) for n in wide))
+        else:
+            need = u"{:.2f} m".format(length / 1000.0)
+        lines.append(u"Rotolo {:.2f} m: {}".format(roll / 1000.0, need))
     return u"\n".join(lines)
 
 
@@ -171,16 +225,19 @@ def part_box(objs, plane):
 
 
 def pick_objects():
-    """Selected object ids and the switches ByContour, Text; (None, None, None) on Esc."""
+    """Selected object ids and the switches ByContour, Text, Rotate; None on Esc."""
     key = "BBoxSize_ByContour"
     text_key = "BBoxSize_Text"
     by_contour = Rhino.Input.Custom.OptionToggle(sc.sticky.get(key, True), "No", "Yes")
     as_text = Rhino.Input.Custom.OptionToggle(sc.sticky.get(text_key, False), "No", "Yes")
+    rotate_key = "BBoxSize_Rotate"
+    rotate = Rhino.Input.Custom.OptionToggle(sc.sticky.get(rotate_key, False), "No", "Yes")
 
     go = Rhino.Input.Custom.GetObject()
     go.SetCommandPrompt("Pick objects for bounding box, Enter when done")
     go.AddOptionToggle("ByContour", by_contour)
     go.AddOptionToggle("Text", as_text)
+    go.AddOptionToggle("Rotate", rotate)
     go.GroupSelect = True
     go.SubObjectSelect = False
     go.EnableClearObjectsOnEntry(False)
@@ -193,7 +250,7 @@ def pick_objects():
             go.EnablePreSelect(False, True)
             continue
         if go.CommandResult() != Rhino.Commands.Result.Success:
-            return None, None, None
+            return None
         if go.ObjectsWerePreselected:
             # wait for Enter, so that the option can be switched
             go.EnablePreSelect(False, True)
@@ -202,20 +259,24 @@ def pick_objects():
 
     sc.sticky[key] = by_contour.CurrentValue
     sc.sticky[text_key] = as_text.CurrentValue
-    return [ref.ObjectId for ref in go.Objects()], by_contour.CurrentValue, as_text.CurrentValue
+    sc.sticky[rotate_key] = rotate.CurrentValue
+    ids = [ref.ObjectId for ref in go.Objects()]
+    return ids, by_contour.CurrentValue, as_text.CurrentValue, rotate.CurrentValue
 
 
 HELP = ("ByContour — Yes: each outer closed curve is one panel, measured with all that lies in it; "
         "No: each group is measured on its own, an ungrouped object alone.\n"
         "Text — Yes: boxes are numbered and a text list of sizes with the total material "
-        "(sum of the rectangles, square metres) is put where you click.")
+        "(sum of the rectangles, square metres) and the length of roll 2.50 / 2.00 / 1.50 m is put where you click.\n"
+        "Rotate — for the roll length, Yes: panels may turn by 90 degrees; No: X lies across the roll, Y along it.")
 
 
 def main():
     print(HELP)
-    objs, by_contour, as_text = pick_objects()
-    if not objs:
+    picked = pick_objects()
+    if not picked:
         return
+    objs, by_contour, as_text, rotate = picked
 
     view = sc.doc.Views.ActiveView
     if not view:
@@ -256,7 +317,7 @@ def main():
         print("Bounding box creation failed for {} of {}.".format(failed, len(parts)))
 
     if as_text and sizes:
-        text = list_text(sizes)
+        text = list_text(sizes, rotate)
         print(text)
         point = rs.GetPoint("Click where to put the list (Esc - no text object)")
         if point:
