@@ -9,6 +9,7 @@ import System
 - Python 3 compatible
 - Safer redraw handling
 - Creates bounding box / planar outline plus XYZ text dots
+- Sizes are shown in whole millimetres
 """
 
 
@@ -65,9 +66,8 @@ def main():
         print(err_msg)
         return
 
-    prec = sc.doc.DistanceDisplayPrecision
+    to_mm = Rhino.RhinoMath.UnitScale(sc.doc.ModelUnitSystem, Rhino.UnitSystem.Millimeters)
     tol = sc.doc.ModelAbsoluteTolerance
-    unit_name = sc.doc.GetUnitSystemName(True, False, True, True)
 
     x_len = bb[1].DistanceTo(bb[0])
     y_len = bb[3].DistanceTo(bb[0])
@@ -95,9 +95,9 @@ def main():
     y_mid = midpoint(bb[0], bb[3])
     z_mid = midpoint(bb[0], bb[4])
 
-    x_text = "X {}".format(round(x_len, prec)) if has_x else ""
-    y_text = "Y {}".format(round(y_len, prec)) if has_y else ""
-    z_text = "Z {}".format(round(z_len, prec)) if has_z else ""
+    x_text = "X {}".format(int(round(x_len * to_mm))) if has_x else ""
+    y_text = "Y {}".format(int(round(y_len * to_mm))) if has_y else ""
+    z_text = "Z {}".format(int(round(z_len * to_mm))) if has_z else ""
 
     created = []
     rs.EnableRedraw(False)
@@ -142,7 +142,8 @@ def main():
 
     desc = "volume" if is_volume else "area"
     unit_prefix = "cubic " if is_volume else "sq. "
-    av_text = " || {}: {} {}{}".format(desc, round(area_or_volume, prec), unit_prefix, unit_name)
+    mm_value = area_or_volume * to_mm ** (3 if is_volume else 2)
+    av_text = " || {}: {} {}mm".format(desc, int(round(mm_value)), unit_prefix)
 
     if x_text:
         x_text = " | " + x_text
