@@ -63,15 +63,21 @@ def loop(crv, normal):
     return c
 
 
+def is_break(doc, o):
+    """A break point: made by Break.py (UserText) or any point moved by hand to layer Pattern::Breaks."""
+    return bool(o.Attributes.GetUserString(BREAK)) or (
+        isinstance(o.Geometry, Point) and doc.Layers[o.Attributes.LayerIndex].FullPath == PARENT + "::" + BREAKS)
+
+
 def break_objects(doc):
-    """Break point objects (Break.py) of the document."""
+    """Break point objects of the document: every point in layer Pattern::Breaks (Break.py's or the user's own)."""
     idx = doc.Layers.FindByFullPath(PARENT + "::" + BREAKS, -1)
     if idx < 0:
         return []
     s = Rhino.DocObjects.ObjectEnumeratorSettings()
     s.HiddenObjects = s.LockedObjects = True
     s.LayerIndexFilter = idx
-    return [o for o in doc.Objects.GetObjectList(s) if isinstance(o.Geometry, Point) and o.Attributes.GetUserString(BREAK)]
+    return [o for o in doc.Objects.GetObjectList(s) if isinstance(o.Geometry, Point)]
 
 
 def breaks_on(doc, lp, near):

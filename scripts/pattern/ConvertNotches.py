@@ -33,7 +33,7 @@ from Rhino.Geometry.Intersect import Intersection
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.modules.pop("Seams", None)  # Rhino keeps modules from the first run for the session
-from Seams import BREAK, KEY, MATCH_MM, NOTCH, breaks_on, close_panel, edges, find_cut, loop, seam_data, up_normal
+from Seams import KEY, MATCH_MM, NOTCH, breaks_on, close_panel, edges, find_cut, is_break, loop, seam_data, up_normal
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "markup"))
 sys.modules.pop("PointsToCrosses", None)
 from PointsToCrosses import is_mark_circle  # seam circles up to 10 mm are marks, bigger ones (holes) are not
@@ -184,10 +184,10 @@ def kind(doc, oid):
     g = o.Geometry if o else None
     if o is None:
         return None
+    if is_break(doc, o):  # break points (Break.py or any point in its layer) are not marks
+        return None
     if o.Attributes.GetUserString(NOTCH):
         return "notch"
-    if o.Attributes.GetUserString(BREAK):  # break points (Break.py) are not marks
-        return None
     if isinstance(g, Point) or (isinstance(g, Curve) and is_mark_circle(oid)):
         return "mark"
     if isinstance(g, Curve):

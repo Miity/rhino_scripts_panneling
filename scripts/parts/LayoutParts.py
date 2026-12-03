@@ -103,7 +103,9 @@ def short(o):
 def mark(doc, o):
     """Geometry to copy to the canvas from a markup object, or None."""
     g = o.Geometry
-    if o.Attributes.GetUserString("Break"):  # break point of the panel contour (pattern/Break.py) — not a mark
+    # break point of the panel contour (pattern/Break.py, or any point in its layer) — not a mark
+    if o.Attributes.GetUserString("Break") or (isinstance(g, Rhino.Geometry.Point) and
+                                               doc.Layers[o.Attributes.LayerIndex].FullPath == "Pattern::Breaks"):
         return None
     if o.Attributes.GetUserString("Notch") == "Point":  # notch point not yet converted (pattern/Notches.py)
         return None

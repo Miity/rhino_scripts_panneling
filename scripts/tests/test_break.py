@@ -14,7 +14,7 @@ try:
     import scriptcontext as sc
     from Rhino.Geometry import AreaMassProperties, Circle, NurbsCurve, Point3d, Polyline, PolylineCurve, Vector3d
     sys.path.insert(0, os.path.join(os.path.dirname(HERE), "pattern"))
-    for m in ("ZipCover", "click_undo", "Seams", "Notches", "Break"):  # live Rhino keeps old module versions
+    for m in ("ZipCover", "click_undo", "Seams", "Notches", "ConvertNotches", "Break"):  # live Rhino keeps old module versions
         sys.modules.pop(m, None)
     import Notches as N
     import Break as B
@@ -69,6 +69,23 @@ try:
         assert N.place(doc, pid, Point3d(75, 61, 0), tol) == 1
         n = [o for o in doc.Objects if o.Attributes.GetUserString(N.NOTCH)][0].Geometry.Location
         assert (round(n.X, 6), round(n.Y, 6)) == (75, 60), n
+
+        # a point of the user's own moved to the layer (no UserText) is a break point; elsewhere it is not
+        lp = S.loop(pl((0, 0), (100, 0), (100, 60), (0, 60), (0, 0)), Z)
+        n0 = len(S.breaks_on(doc, lp, 1.0))
+        own = doc.Objects.FindId(doc.Objects.AddPoint(Point3d(100, 30, 0)))
+        assert len(S.breaks_on(doc, lp, 1.0)) == n0 and not S.is_break(doc, own)
+        at = own.Attributes.Duplicate()
+        at.LayerIndex = bs[0].Attributes.LayerIndex
+        doc.Objects.ModifyAttributes(own.Id, at, True)
+        own = doc.Objects.FindId(own.Id)
+        assert len(S.breaks_on(doc, lp, 1.0)) == n0 + 1 and S.is_break(doc, own)
+        import ConvertNotches as C
+        assert C.kind(doc, own.Id) is None
+        sys.path.insert(0, os.path.join(os.path.dirname(HERE), "parts"))
+        sys.modules.pop("LayoutParts", None)
+        import LayoutParts as L
+        assert L.mark(doc, own) is None
 
         # 3D: a click near an edge of a box puts a break point on that edge (no groups); the same click removes it
         box = Rhino.Geometry.Brep.CreateFromBox(Rhino.Geometry.BoundingBox(0, 0, 0, 100, 60, 40))

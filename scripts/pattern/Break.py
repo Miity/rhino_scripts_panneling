@@ -5,7 +5,7 @@ seam width and corner style, Notches counts From / Mid / Repeat… on each, Conv
 Select panels (closed curves = sew lines), then click on a contour (snaps work; several in a row, Enter — done):
 a break point there — the point of the contour nearest the click; a click on a break point (within Pick) — removes it.
 Layer Pattern::Breaks, UserText Break, in the panel's groups (moves with it); the scripts find the points on the
-panel by geometry — no ids. A panel that already has a seam: its widths are read off the cut line again
+panel by geometry — no ids; any point moved by hand to the layer is a break point too (within 1 mm of the contour). A panel that already has a seam: its widths are read off the cut line again
 (the edges are numbered anew), the corner styles go back to Extend — set them again in Seams if needed.
 A 3D surface / polysurface can be selected instead (or with them): the click snaps to the nearest edge of the
 surface (an edge shared by two faces too), the break point goes on it (no groups) — Squish To carries it onto the flat
