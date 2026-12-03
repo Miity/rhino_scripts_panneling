@@ -42,10 +42,11 @@ def pieces(curve, contours, plane, tol):
 
 def replace(object_id, keep, tol, join=True):
     """Replace the object by the kept pieces (same layer, groups, attributes); join — touching pieces become one curve.
-    Returns the new ids. Also used by curves/SplitCrvByAngle.py and curves/KeepCrvEnds.py (join=False)."""
+    Returns the new ids. Also used by curves/SplitCrvByAngle.py, curves/KeepCrvEnds.py and 3d/SplitByCPlane.py
+    (join=False; the pieces may be any geometry)."""
     attributes = rs.coercerhinoobject(object_id).Attributes.Duplicate()
     curves = (Rhino.Geometry.Curve.JoinCurves(keep, tol) if join else keep) if keep else []
-    new_ids = [sc.doc.Objects.AddCurve(c, attributes) for c in curves]
+    new_ids = [sc.doc.Objects.Add(c, attributes) for c in curves]
     sc.doc.Objects.Delete(object_id, True)
     return new_ids
 

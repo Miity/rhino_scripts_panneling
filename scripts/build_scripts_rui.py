@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Builds Scripts.rui (project root): 7 toolbars (Sizes / Curves / Parts / Pattern / Markup / Cut / Analysis) and one
-toolbar group "Scripts" holding all 7 as tabs (one tick in Window → Toolbars shows them all).
+"""Builds Scripts.rui (project root): 8 toolbars (3D / Sizes / Curves / Parts / Pattern / Markup / Cut / Analysis) and one
+toolbar group "Scripts" holding all 8 as tabs (one tick in Window → Toolbars shows them all).
 Run with plain python3 outside Rhino: python3 scripts/build_scripts_rui.py
 Build with Rhino closed; Rhino picks up the changes after a restart. How to connect it the first time — README.md.
 To add a script — add a line to GROUPS (English) and to IT (Italian), and rerun this file.
@@ -25,6 +25,9 @@ def py(name):
 # Order = the order of work: tabs and buttons in the order they are used on a cover.
 # Button names: no spaces (CamelCase); tooltip: one short sentence, details — README / HELP.
 GROUPS = [
+    (u"3D", u"Work on the 3D model before unrolling", [
+        (u"SplitByCPlane", u"Split the selected objects where the CPlane crosses them", py("3d/SplitByCPlane.py"), None),
+    ]),
     (u"Sizes", u"Sizes and extents", [
         (u"BBoxSize", u"Bounding box in the CPlane with XYZ sizes", py("sizes/BoundingBoxWithSize_Rhino8_CPlane.py"),
          (u"BBoxCenterLines", u"Flat box in the CPlane + two centre lines", py("sizes/BoundingBoxCenterLines.py"))),
@@ -109,6 +112,8 @@ LANG = "IT"
 
 # Italian toolbar: English name in GROUPS → (name, tooltip); groups → (tab name, description)
 IT = {
+    u"3D": (u"3D", u"Lavoro sul modello 3D prima dello sviluppo"),
+    u"SplitByCPlane": (u"DividiAlCPlane", u"Divide gli oggetti selezionati dove il CPlane li attraversa"),
     u"Sizes": (u"Misure", u"Misure e ingombri"),
     u"BBoxSize": (u"Ingombro", u"Ingombro nel CPlane con le misure XYZ"),
     u"BBoxCenterLines": (u"AssiIngombro", u"Riquadro piatto nel CPlane + due mezzerie"),

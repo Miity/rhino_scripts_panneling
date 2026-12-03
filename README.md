@@ -1,12 +1,12 @@
 # Rhino Scripts — toolbar
 
-A set of Python scripts for Rhino 8 (cutting, patterns, cut preparation) and 6 toolbar tabs that launch them: **Sizes · Curves · Analysis · Cut · Parts · Markup**.
+A set of Python scripts for Rhino 8 (cutting, patterns, cut preparation) and 8 toolbar tabs that launch them: **3D · Sizes · Curves · Parts · Pattern · Markup · Cut · Analysis**.
 
-The toolbar is in **Italian** (customers and seamstresses are Italian): tabs **Misure · Curve · Analisi · Taglio · Pezzi · Segni**, Italian button names and tooltips (`IT` in `scripts/build_scripts_rui.py`). The English names and tooltips stay in `GROUPS` of the same file — `LANG = "EN"` builds an English toolbar. Below, buttons are listed by their English name.
+The toolbar is in **Italian** (customers and seamstresses are Italian): tabs **3D · Misure · Curve · Pezzi · Modello · Segni · Taglio · Analisi**, Italian button names and tooltips (`IT` in `scripts/build_scripts_rui.py`). The English names and tooltips stay in `GROUPS` of the same file — `LANG = "EN"` builds an English toolbar. Below, buttons are listed by their English name.
 
 | What | Where |
 |---|---|
-| Scripts (one subfolder per tab) | `scripts/sizes/` · `curves/` · `analysis/` · `cut/` · `parts/` · `markup/` |
+| Scripts (one subfolder per tab) | `scripts/3d/` · `sizes/` · `curves/` · `analysis/` · `cut/` · `parts/` · `markup/` |
 | Grasshopper definitions | `Grasshoper scripts/*.gh` |
 | Toolbar file (generated, do not edit by hand) | `Scripts.rui` |
 | Tab **Pattern** (Modello) — tools after the PatternSmith guide | `Scripts.rui`, scripts in `scripts/pattern/` |
@@ -65,6 +65,11 @@ ZipStops, DotToPanelText) have the option **Undo** in the click prompt: it takes
 before it) without leaving the command; a number given in that click is reused. After the command ends, Rhino's own Undo works as usual.
 
 ### Groups
+
+**3D** — `scripts/3d/` (work on the 3D model before unrolling)
+| Button | Left click | Right click |
+|---|---|---|
+| SplitByCPlane (DividiAlCPlane) | set the CPlane (on an object or anywhere), select surfaces / polysurfaces / curves / meshes → they are split where the CPlane of the active viewport crosses them; both sides stay, no cutting plane is left; pieces keep layer / groups; closed solids come out open at the cut | — |
 
 **Sizes** — `scripts/sizes/`
 | Button | Left click | Right click |
@@ -140,7 +145,7 @@ before it) without leaving the command; a number given in that click is reused. 
 | Legend | label legend (P, F, Off, C, Z, Can, R, RC, RD, RO, T, A–A) — only those present in the drawing, as text at the click point; option Lang = IT (default) / EN / UA | — |
 | PanelPage | sheet for PDF: selected objects (panel contour or any of its parts) → one new A4 Layout (always portrait — Print on Mac uses one orientation for all sheets), one Top detail aimed at the whole selection (like Zoom Selected), scale as in Zoom Selected (the selection fills the frame, not rounded), the detail is not locked; name — UserText `Part` / label `P<n>` within the selection / the next free `P<n>`; one run — one sheet; labels are not touched | — |
 
-**Pattern** (Modello) — 7th tab of `Scripts.rui`; `scripts/pattern/`. Tools rebuilt after the PatternSmith guide (Pattern Editor): the panel is the **sew line**, the seam allowance is a separate **cut line** around it.
+**Pattern** (Modello) — a tab of `Scripts.rui`; `scripts/pattern/`. Tools rebuilt after the PatternSmith guide (Pattern Editor): the panel is the **sew line**, the seam allowance is a separate **cut line** around it.
 | Button | Left click | Right click |
 |---|---|---|
 | Break (Spezza) | `pattern/Break.py` — break points (PatternSmith: Edit Tools > Break) to pick exactly the stretch of a closed panel you need: select panels → click on a contour (snaps work; several, Enter — done) → a break point at the contour point nearest the click, layer `Pattern::Breaks` (UserText `Break`, in the panel's groups); a click on a break point (within `Pick`, default 3 mm) removes it; `Undo`. A 3D surface / polysurface can be selected too: the click snaps to its nearest edge (a shared one too), the break point goes there (no groups) and Squish To carries it onto the flat panel as an ordinary break point. A break point splits the edge (corner to corner) there as a corner does — Seams gives each part its own width and corner style, Notches counts From / Mid / Repeat on each part, Convert Notches takes the nearest part; the points are found on the panel by geometry. On a panel that already has a seam the edges are numbered anew: widths are read off the cut line, corner styles go back to Extend. Layout does not copy break points. `Type=Ripresa` — a click near a straight contour segment inside an edge that a seam takes in when sewn (ripresa): a mark at its middle (UserText `Break = Ripresa`) + a break point at each end, one group, no notches; a click on a marked one removes all three. Seams: the ripresa is an edge of its own (the break points at its ends); Notches / Match Notches take the edge through the ripresa and measure it sewn (without it: Mid = middle of the sewn seam, seam lengths without it) | — |
@@ -158,9 +163,9 @@ Deliberately left off the toolbar: `build_scripts_rui.py` (builder).
 
 ## 2. Where to find the toolbar
 
-Tabs **Sizes / Curves / Parts / Pattern / Markup / Cut / Analysis** (Misure / Curve / Pezzi / Modello / Segni / Taglio / Analisi) — in the top toolbar panel, tabs and buttons in the order of work on a cover. Buttons have no icons, only names. Tooltips read "Name: explanation" and are one short sentence; Tooltips are one short sentence; the details are in this README and in the `HELP` each script prints first.
+Tabs **3D / Sizes / Curves / Parts / Pattern / Markup / Cut / Analysis** (3D / Misure / Curve / Pezzi / Modello / Segni / Taglio / Analisi) — in the top toolbar panel, tabs and buttons in the order of work on a cover. Buttons have no icons, only names. Tooltips read "Name: explanation" and are one short sentence; Tooltips are one short sentence; the details are in this README and in the `HELP` each script prints first.
 
-**A tab disappeared** — in Rhino: menu **Window → Toolbars** (or the `Toolbar` command), find the **Scripts** library and enable its group **Scripts** — all 7 tabs come together in one panel (or enable one toolbar of the library — it appears as a floating window; drag it by its tab into the top panel).
+**A tab disappeared** — in Rhino: menu **Window → Toolbars** (or the `Toolbar` command), find the **Scripts** library and enable its group **Scripts** — all 8 tabs come together in one panel (or enable one toolbar of the library — it appears as a floating window; drag it by its tab into the top panel).
 
 **Rhino does not know the toolbar at all** (new computer, reset settings) — `Scripts.rui` is not in git, build it first (`python3 scripts/build_scripts_rui.py`), then open it once. The most reliable way is via `_ScriptEditor` → new Python script → Run:
 
@@ -171,7 +176,7 @@ Rhino.RhinoApp.ToolbarFiles.Open("/Users/dmytro/Documents/Projects/Rhino/Scripts
 
 Then show the toolbars as described above. Rhino remembers the file and opens it itself.
 
-**Pattern** (Modello) used to be a separate file `Pattern.rui` — now it is the 7th tab of `Scripts.rui`. If Rhino still has the old `Pattern.rui` open: **Window → Toolbars**, close the `Pattern` file, delete `Pattern.rui`, then enable the **Pattern** toolbar of the Scripts library and drag it into the top panel.
+**Pattern** (Modello) used to be a separate file `Pattern.rui` — now it is a tab of `Scripts.rui`. If Rhino still has the old `Pattern.rui` open: **Window → Toolbars**, close the `Pattern` file, delete `Pattern.rui`, then enable the **Pattern** toolbar of the Scripts library and drag it into the top panel.
 
 ---
 
@@ -187,7 +192,7 @@ Then show the toolbars as described above. Rhino remembers the file and opens it
    - `u"MyNew"` — English button text (short); it is also the key of the button GUID.
    - `u"What the script does…"` — English tooltip: **one short sentence** (Rhino shows it on every hover); details go to README and `HELP`.
    - Add the Italian name and tooltip to `IT` in the same file: `u"MyNew": (u"Nome", u"Cosa fa lo script"),` — the toolbar shows these (`LANG = "IT"`).
-   - `py("curves/MyNewScript.py")` — path to the file from `scripts/`. The file goes in its tab's subfolder: `sizes/` (Sizes), `curves/` (Curves), `analysis/` (Analysis), `cut/` (Cut), `parts/` (Parts), `markup/` (Markup), `pattern/` (Pattern).
+   - `py("curves/MyNewScript.py")` — path to the file from `scripts/`. The file goes in its tab's subfolder: `3d/` (3D), `sizes/` (Sizes), `curves/` (Curves), `analysis/` (Analysis), `cut/` (Cut), `parts/` (Parts), `markup/` (Markup), `pattern/` (Pattern).
    - `None` — nothing on right click. To put a second script there:
      ```python
      (u"MyNew", u"Tooltip", py("curves/MyNewScript.py"),
