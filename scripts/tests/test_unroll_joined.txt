@@ -1,0 +1,6 @@
+Unroll Joined: 4 pieces, 3 joined along a common side; sides 2D − 3D up to 0.4 mm
+  joined sides: gap along them up to 600.0 mm (a seam over a bend is curved a bit differently on its two sides)
+  Unroll: area 2D − 3D up to 0.00 %; Outside=Up
+Piece 1 is a closed surface: split it first (or SquishJoined, SplitSeams=Yes)
+Unroll failed on piece 1 (doubly curved? use SquishJoined)
+OK

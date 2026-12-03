@@ -202,12 +202,10 @@ def dot_attrs(doc, group):
     return a
 
 
-def run(doc, ids, centre, diff=False, opts=None):
-    """Lays the pieces out, centre of the layout at centre, options opts (DEFAULTS for the missing ones);
-    (piece ids, report lines) or a message"""
-    o = dict(DEFAULTS)
-    o.update(opts or {})
-    diff = diff or o["Diff"]
+def join(doc, ids, centre, flatten, diff=False, down=False, title=u"Squish Joined", tool=u"Squish"):
+    """Lays the faces of ids out as flat pieces joined along their common sides, centre of the layout at centre,
+    down — mirrored. flatten(faces, want) -> (flat breps, [3D point -> 2D point]) of the faces each on its own, or a
+    message; want[n] — the 3D points the map of face n will be asked for. (piece ids, report lines) or a message"""
     k = mm(doc)
     tol = doc.ModelAbsoluteTolerance
     faces, attrs = [], []
@@ -218,20 +216,21 @@ def run(doc, ids, centre, diff=False, opts=None):
             attrs.append(obj.Attributes)
     if not faces:
         return u"No surfaces selected"
-    flats, maps = [], []
-    for n, f in enumerate(faces):
-        r = squish(f.Faces[0], params(o))
-        if r is None:
-            return u"Squish failed on piece %d%s" % (n + 1, u"" if o["SplitSeams"] else u" (a closed surface: SplitSeams=Yes)")
-        flats.append(r[0])
-        maps.append(r[1])
     sides = [[e.DuplicateCurve() for e in f.Edges if e.GetLength() > 10 * tol] for f in faces]
-    areas = [AreaMassProperties.Compute(f).Area for f in faces]
     seams = common_sides(sides, SIDE_MM * k)
+    want = [[p for c in cs for p in along(c) + [c.PointAt(c.Domain.Mid)]] for cs in sides]
+    for a, b, pts in seams:
+        want[a] += pts
+        want[b] += pts
+    r = flatten(faces, want)
+    if not isinstance(r, tuple):
+        return r
+    flats, maps = r
+    areas = [AreaMassProperties.Compute(f).Area for f in faces]
     xf, gaps = layout(flats, maps, areas, seams)
     big = max(range(len(faces)), key=lambda n: areas[n])  # the steep ones (seen from Top as a line) would skew it
     turn, mirrored = like_3d([(p, xf[big] * maps[big](p)) for c in sides[big] for p in along(c)])
-    if o["Down"]:
+    if down:
         turn = Transform.Mirror(Plane.WorldYZ) * turn
     xf = [turn * t for t in xf]
     bb = BoundingBox.Empty
@@ -264,8 +263,8 @@ def run(doc, ids, centre, diff=False, opts=None):
     joined = [g for g, j in gaps if j]
     ring = [g for g, j in gaps if not j]
     alone = len(set(range(len(faces))) - set(s[0] for s in seams) - set(s[1] for s in seams))
-    lines = [u"Squish Joined: %d pieces, %d joined along a common side; sides 2D − 3D up to %.1f mm" % (
-        len(faces), len(joined), max(abs(d) for ds in diffs for d, _ in ds) / k)]
+    lines = [u"%s: %d pieces, %d joined along a common side; sides 2D − 3D up to %.1f mm" % (
+        title, len(faces), len(joined), max(abs(d) for ds in diffs for d, _ in ds) / k)]
     if joined:
         lines.append(u"  joined sides: gap along them up to %.1f mm (a seam over a bend is curved a bit differently "
                      u"on its two sides)" % (max(joined) / k))
@@ -273,13 +272,35 @@ def run(doc, ids, centre, diff=False, opts=None):
         lines.append(u"  %d common sides close a ring — not joined, off up to %.1f mm" % (len(ring), max(ring) / k))
     if alone:
         lines.append(u"  %d pieces have no common side — placed apart" % alone)
-    if mirrored and not o["Down"]:
-        lines.append(u"  mirrored: Squish laid it out as seen from below — now it looks like the model from Top")
+    if mirrored and not down:
+        lines.append(u"  mirrored: %s laid it out as seen from below — now it looks like the model from Top" % tool)
+    return out, lines
+
+
+def run(doc, ids, centre, diff=False, opts=None):
+    """join of the squished faces, options opts (DEFAULTS for the missing ones); (piece ids, report lines) or a
+    message"""
+    o = dict(DEFAULTS)
+    o.update(opts or {})
+
+    def flatten(faces, want):
+        flats, maps = [], []
+        for n, f in enumerate(faces):
+            r = squish(f.Faces[0], params(o))
+            if r is None:
+                return u"Squish failed on piece %d%s" % (
+                    n + 1, u"" if o["SplitSeams"] else u" (a closed surface: SplitSeams=Yes)")
+            flats.append(r[0])
+            maps.append(r[1])
+        return flats, maps
+    r = join(doc, ids, centre, flatten, diff or o["Diff"], o["Down"])
+    if not isinstance(r, tuple):
+        return r
     custom = u"(%s)" % u" ".join(u"%g" % o[c] for c in CONSTANTS) if o["Deformation"] == "Custom" else u""
-    lines.append(u"  Squish: SplitSeams=%s PreserveBoundary=%s Deformation=%s%s Material=%s Outside=%s" % (
+    r[1].append(u"  Squish: SplitSeams=%s PreserveBoundary=%s Deformation=%s%s Material=%s Outside=%s" % (
         u"Yes" if o["SplitSeams"] else u"No", u"Yes" if o["PreserveBoundary"] else u"No", o["Deformation"], custom,
         u"Rigid" if o["Rigid"] else u"Floppy", u"Down" if o["Down"] else u"Up"))
-    return out, lines
+    return r
 
 
 def get_options():
