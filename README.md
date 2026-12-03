@@ -70,6 +70,7 @@ before it) without leaving the command; a number given in that click is reused. 
 | Button | Left click | Right click |
 |---|---|---|
 | SplitByCPlane (DividiAlCPlane) | set the CPlane (on an object or anywhere), select surfaces / polysurfaces / curves / meshes → they are split where the CPlane of the active viewport crosses them; both sides stay, no cutting plane is left; pieces keep layer / groups; closed solids come out open at the cut | — |
+| ExactConnection | contact point on a curve at a given length (the last length is offered again) | — |
 
 **Sizes** — `scripts/sizes/`
 | Button | Left click | Right click |
@@ -89,7 +90,6 @@ before it) without leaving the command; a number given in that click is reused. 
 | RepairTube | measured (Proliner) open curves of bent tubes rebuilt without zigzags, for a loft: a flat curve with smooth bends as near to the measured one as possible, ends exactly kept; `Smooth` (300) — bigger: rounder, farther from the measured curve; `Symmetric` (Yes) — halves averaged; `OneWay` (Yes) — bends one way only; `DeleteInput` (No) — keep the originals; result in the current layer, groups kept; prints how far the curve moved | — |
 | TrimEnds | trim curve ends by a given distance (default 50 mm): `Both` — the selected curves at both ends, `One` — click near the end to trim, click after click, `Undo` takes back the last trim | KeepEnds — cut out the middle, keep ends of a given length |
 | TrimOutside | trim everything outside the panel contour (closed curves too; the kept pieces of a curve joined) | — |
-| ExactConnection | contact point on a curve at a given length (the last length is offered again) | — |
 | MidLine | line from the midpoint of one curve to the midpoint of another | — |
 | OffsetRigid | offset without changing the shape: a copy moved by D along the normal at the clicked point | — |
 

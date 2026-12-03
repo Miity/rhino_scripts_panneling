@@ -18,7 +18,7 @@ import rhinoscriptsyntax as rs
 import scriptcontext as sc
 from Rhino.Geometry import Point3d, Polyline, PolylineCurve, Circle, ArcCurve, Ellipse, Plane
 
-for f in ("curves", "markup", "cut", "parts", "pattern", ""):
+for f in ("3d", "curves", "markup", "cut", "parts", "pattern", ""):
     sys.path.insert(0, R + f)
 MODS = ("SplitCrvByAngle", "smooth_corners", "ReducePoints", "TrimCrvEnds", "KeepCrvEnds", "TrimOutsidePanel",
         "CrvToPolyline", "find_exact_connection", "line_type", "PointsToCrosses", "DotToPanelText",

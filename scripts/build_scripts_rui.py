@@ -27,6 +27,7 @@ def py(name):
 GROUPS = [
     (u"3D", u"Work on the 3D model before unrolling", [
         (u"SplitByCPlane", u"Split the selected objects where the CPlane crosses them", py("3d/SplitByCPlane.py"), None),
+        (u"ExactConnection", u"Point on a curve at a fixed length from a point", py("3d/find_exact_connection.py"), None),
     ]),
     (u"Sizes", u"Sizes and extents", [
         (u"BBoxSize", u"Bounding box in the CPlane with XYZ sizes", py("sizes/BoundingBoxWithSize_Rhino8_CPlane.py"),
@@ -45,7 +46,6 @@ GROUPS = [
         (u"TrimEnds", u"Trim curve ends by a distance", py("curves/TrimCrvEnds.py"),
          (u"KeepEnds", u"Keep only the curve ends of a given length", py("curves/KeepCrvEnds.py"))),
         (u"TrimOutside", u"Delete everything outside the panel contour", py("curves/TrimOutsidePanel.py"), None),
-        (u"ExactConnection", u"Point on a curve at a fixed length from a point", py("curves/find_exact_connection.py"), None),
         (u"MidLine", u"Line between the midpoints of two curves", py("curves/MidLine.py"), None),
         (u"OffsetRigid", u"Copy of a curve moved along the normal, shape unchanged", py("curves/OffsetRigid.py"), None),
     ]),
@@ -117,6 +117,7 @@ LANG = "IT"
 IT = {
     u"3D": (u"3D", u"Lavoro sul modello 3D prima dello sviluppo"),
     u"SplitByCPlane": (u"DividiAlCPlane", u"Divide gli oggetti selezionati dove il CPlane li attraversa"),
+    u"ExactConnection": (u"PuntoDiContatto", u"Punto su una curva a lunghezza fissa da un punto"),
     u"Sizes": (u"Misure", u"Misure e ingombri"),
     u"BBoxSize": (u"Ingombro", u"Ingombro nel CPlane con le misure XYZ"),
     u"BBoxCenterLines": (u"AssiIngombro", u"Riquadro piatto nel CPlane + due mezzerie"),
@@ -133,7 +134,6 @@ IT = {
     u"TrimEnds": (u"AccorciaEstremi", u"Accorcia le estremità di una distanza"),
     u"KeepEnds": (u"TieniEstremi", u"Tiene solo le estremità di una lunghezza data"),
     u"TrimOutside": (u"TagliaFuori", u"Taglia tutto fuori dal contorno del pannello"),
-    u"ExactConnection": (u"PuntoDiContatto", u"Punto su una curva a lunghezza fissa da un punto"),
     u"MidLine": (u"LineaDiMezzo", u"Linea tra i punti medi di due curve"),
     u"OffsetRigid": (u"OffsetRigido", u"Copia della curva spostata lungo la normale, forma invariata"),
     u"Parts": (u"Pezzi", u"Pezzi (fasce, rinforzi…) nel layer Parts"),
