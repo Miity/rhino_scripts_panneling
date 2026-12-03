@@ -4,6 +4,7 @@ DOTNET_ROLL_FORWARD=Major "/Applications/Rhino 8.app/Contents/Resources/bin/rhin
 The result is written to test_squish_add.txt next to it."""
 import os
 import sys
+import time
 import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -72,6 +73,16 @@ try:
             p = outl(fa)
             mid = min(mids, key=lambda q: q.DistanceTo(p.PointAt(p.ClosestPoint(q)[1])))
             opts = dict(S.DEFAULTS)
+            if hide:
+                assert A.prepare(doc, [ic], panel, None, opts) == A.NONE
+            else:  # automatic: the same place without a click
+                start = time.time()
+                r = A.prepare(doc, [ic], panel, None, opts)
+                assert isinstance(r, tuple), r
+                d = off(r[0][0], fc)
+                out.write(u"%s, automatic: off %.3f, %.1f s, scores %s\n" % (
+                    name, d, time.time() - start, " ".join("%.3f" % f[0] for f in r[2][:4])))
+                assert d < limit, d
             r = A.prepare(doc, [ic], panel, mid + Vector3d(12, 9, 0), opts)
             assert isinstance(r, tuple), r
             flats, attrs, found = r

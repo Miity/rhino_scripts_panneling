@@ -2,14 +2,14 @@
 """Squish Add — a part added to the 3D model later, squished and put onto the layout that is already there.
 
 Select the new 3D surfaces, the flat panel (surface or closed curve: a SquishJoined piece, a MergeFlat result, its
-contour) and click near the side the new part goes on. Only the new surfaces are squished (the options of SquishJoined,
-as last set there); the panel does not move or change.
+contour). The side the new part goes on is found by itself; no 3D neighbour — click near it (or option Click).
+Only the new surfaces are squished (the options of SquishJoined, as last set there); the panel does not move or change.
 
 Where exactly: a visible 3D surface with an edge common with the new one (within 1 mm) is the old neighbour. It is
-squished in memory and tried on the clicked side, inside the panel, in both directions and all along it: where its
-outline lies best on the panel's, the new part follows it, on the other side of the common edge. So a short part on a
-long side, and which end goes where, come from the 3D. No neighbour found — every edge of the new part is a candidate,
-the closest in length first, and its direction is not checked. Next goes through the other candidates.
+squished in memory and tried on every side of the panel (clicked — on that one), inside it, in both
+directions and all along it: where its outline lies best on the panel's, the new part follows it, on the other side of the common edge. So a short part on a
+long side, and which end goes where, come from the 3D. No neighbour found — a click is asked for,
+every edge of the new part is a candidate, the closest in length first, and its direction is not checked. Next goes through the other candidates.
 
 The old 3D surfaces are only read. Several new surfaces are joined along their own common sides first (as SquishJoined).
 The pieces keep the layer of their 3D surface and the Squish link; they join the panel's groups, except a group with
@@ -33,15 +33,17 @@ from SplitCrvByAngle import breaks, runs, segments
 ANGLE = 30.0  # degrees: a sharper turn is a corner of the panel
 STEP_MM = 2.0  # the neighbour is tried every STEP along the side (at most STEPS times), then finer
 STEPS = 300
+CAP_MM = 10.0  # a point of the neighbour further than this from the panel's outline counts as this far
+SHORT = 0.98  # automatic: sides shorter than this part of the neighbour's edge are not tried
 
 
-def panel_side(outline, click, tol):
-    """The side of the closed outline, corner to corner, nearest the click"""
+def panel_sides(outline, tol):
+    """The sides of the closed outline, corner to corner"""
     segs = segments(outline, tol)
     sides = []
     for run in runs(segs, True, breaks(segs, True, ANGLE)):
         sides += list(Curve.JoinCurves(run, tol))
-    return min(sides, key=lambda c: c.PointAt(c.ClosestPoint(click)[1]).DistanceTo(click))
+    return sides
 
 
 def inner_sign(outline, crv, tol):
@@ -109,57 +111,62 @@ def neighbours(doc, pieces, skip, opts, d, tol):
     return out
 
 
-def fit_old(old, edge, outline, side, sign, click, step, tol):
-    """[(score, Transform)] — the best place of the old piece along the side for each direction. Score: the mean
-    distance of its outline (all but the edge) to the panel's, at most 5 steps a point; + a little for being far
-    from the click (decides between equally good places)."""
+def fit_old(old, edge, outline, side, sign, click, k, tol):
+    """[(score, Transform)] — the best place of the old piece along the side for each direction. Score (mm): the mean
+    distance of its outline to the panel's, at most CAP_MM a point; click given — + a little for being far from it
+    (decides between equally good places)."""
     q0, q1 = old.to2d(edge.PointAtStart), old.to2d(edge.PointAtEnd)
     length = edge.GetLength()
-    rest = []
-    for c in old.sides:
-        mid = c.PointAt(c.Domain.Mid)
-        if mid.DistanceTo(edge.PointAt(edge.ClosestPoint(mid)[1])) > 10 * tol:
-            rest += [old.to2d(p) for p in S.along(c, 16)]
+    rest = [old.to2d(p) for c in old.sides for p in S.along(c, 16)]
     room = side.GetLength() - length
-    step = max(step, room / STEPS)
-    cap = 5 * step
+    step = max(STEP_MM * k, room / STEPS)
 
-    def score(s, a_first):
+    def score(s, first, cap):
         a, b = stretch(side, length, s)
-        t = put(q0, q1, old.centre, a, b, sign) if a_first else put(q1, q0, old.centre, a, b, sign)
+        t = put(q0, q1, old.centre, a, b, sign) if first else put(q1, q0, old.centre, a, b, sign)
         ds = [min(cap, p.DistanceTo(outline.PointAt(outline.ClosestPoint(p)[1]))) for p in (t * q for q in rest)]
-        far = click.DistanceTo(Point3d((a.X + b.X) / 2, (a.Y + b.Y) / 2, 0)) / side.GetLength()
-        return (sum(ds) / max(1, len(ds)) + far * 1e-2 * step, t)
+        far = 0.0
+        if click is not None:
+            far = click.DistanceTo(Point3d((a.X + b.X) / 2, (a.Y + b.Y) / 2, 0)) / side.GetLength()
+        return sum(ds) / len(ds) / k + far * 1e-2, t
 
     out = []
     for first in (True, False):
-        places = [k * step for k in range(int(room / step) + 1)] + [room] if room > tol else [0.0]
-        best = min(places, key=lambda s: score(s, first)[0])
+        places = [m * step for m in range(int(room / step) + 1)] + [room] if room > tol else [0.0]
+        wide = max(CAP_MM * k, 5 * step)
+        best = min(places, key=lambda s: score(s, first, wide)[0])
         fine = step
         while room > tol and fine > 10 * tol:
             fine /= 4.0
-            best = min([min(room, max(0.0, best + m * fine)) for m in range(-4, 5)], key=lambda s: score(s, first)[0])
-        out.append(score(best, first))
+            near = [min(room, max(0.0, best + m * fine)) for m in range(-4, 5)]
+            best = min(near, key=lambda s: score(s, first, CAP_MM * k)[0])
+        out.append(score(best, first, CAP_MM * k))
     return out
 
 
 def candidates(doc, pieces, xf, skip, outline, click, opts):
     """[(score, Transform of the new pieces' layout, 2D points of the common edge, 3D edge length, length of the
-    side, neighbour found)], the best first"""
+    side, neighbour found)], the best first. click None — every side of the panel is tried (a neighbour is needed)."""
     tol = doc.ModelAbsoluteTolerance
     k = S.mm(doc)
-    side = panel_side(outline, click, tol)
-    sign = inner_sign(outline, side, tol)
+    sides = panel_sides(outline, tol)
+    if click is not None:
+        sides = [min(sides, key=lambda c: c.PointAt(c.ClosestPoint(click)[1]).DistanceTo(click))]
+    sides = [(c, inner_sign(outline, c, tol)) for c in sides]
     out = []
     for n, pts, old, edge in neighbours(doc, pieces, skip, opts, S.SIDE_MM * k, tol):
-        for score, t in fit_old(old, edge, outline, side, sign, click, STEP_MM * k, tol):
-            a, b = t * old.to2d(pts[0]), t * old.to2d(pts[-1])
-            own = [xf[n] * pieces[n].to2d(p) for p in pts]
-            inside = S.side(t * old.centre, a, b)
-            move = put(own[0], own[-1], xf[n] * pieces[n].centre, a, b, -inside)
-            length = sum(p.DistanceTo(q) for p, q in zip(pts, pts[1:]))
-            out.append((score, move, [move * p for p in own], length, side.GetLength(), True))
-    if not out:
+        length = sum(p.DistanceTo(q) for p, q in zip(pts, pts[1:]))
+        for side, sign in sides:
+            if click is None and side.GetLength() < SHORT * edge.GetLength():
+                continue
+            for score, t in fit_old(old, edge, outline, side, sign, click, k, tol):
+                a, b = t * old.to2d(pts[0]), t * old.to2d(pts[-1])
+                own = [xf[n] * pieces[n].to2d(p) for p in pts]
+                inside = S.side(t * old.centre, a, b)
+                move = put(own[0], own[-1], xf[n] * pieces[n].centre, a, b, -inside)
+                out.append((score, move, [move * p for p in own], length, side.GetLength(), True))
+    if not out and click is not None:
+        side, sign = sides[0]
         for n, p in enumerate(pieces):
             for edge in p.sides:
                 length = edge.GetLength()
@@ -189,15 +196,19 @@ def outline_of(geometry, tol):
     return crv if crv.IsClosed and box.Max.Z - box.Min.Z <= 10 * tol else None
 
 
-def prepare(doc, ids, panel_id, click, opts):
-    """(flat breps in the first candidate's place, attributes, candidates) or a message. Nothing is added yet."""
+NONE = u"no visible 3D neighbour with a common edge (within 1 mm)"
+
+
+def prepare(doc, ids, panel_id, click, opts, placed=()):
+    """click None — automatic; placed — pieces already put down (not neighbours). (flat breps in the first candidate's place, attributes, candidates) or a message. Nothing is added yet."""
     tol = doc.ModelAbsoluteTolerance
     outline = outline_of(doc.Objects.FindId(panel_id).Geometry, tol)
     if outline is None:
         return u"the panel must be one flat surface or a closed curve, parallel to world XY"
     z = outline.PointAtStart.Z
     outline.Translate(Vector3d(0, 0, -z))
-    click = Point3d(click.X, click.Y, 0)
+    if click is not None:
+        click = Point3d(click.X, click.Y, 0)
     pieces, attrs = [], []
     for i in ids:
         obj = doc.Objects.FindId(i)
@@ -208,9 +219,9 @@ def prepare(doc, ids, panel_id, click, opts):
         return u"Squish failed (a closed surface needs SplitSeams=Yes in SquishJoined)"
     seams = S.common_sides([p.sides for p in pieces], S.SIDE_MM * S.mm(doc))
     xf, _ = S.layout([p.flat for p in pieces], [p.to2d for p in pieces], [p.area for p in pieces], seams)
-    found = candidates(doc, pieces, xf, set(list(ids) + [panel_id]), outline, click, opts)
+    found = candidates(doc, pieces, xf, set(list(ids) + [panel_id] + list(placed)), outline, click, opts)
     if not found:
-        return u"no edge to put on the side"
+        return NONE if click is None else u"no edge to put on the side"
     up = Transform.Translation(Vector3d(0, 0, z))
     found = [(c[0], up * c[1]) + c[2:] + (max(p.DistanceTo(outline.PointAt(outline.ClosestPoint(p)[1])) for p in c[2]),)
              for c in found]
@@ -243,13 +254,15 @@ def report(found, n, k):
            u"%.2f mm" % (n + 1, len(found), length / k, side / k, gap / k)
     if not neighbour:
         text += u"\n  No 3D neighbour found (hidden?): check which edge and which end — Next"
-    elif len(found) > 1 and n == 0 and found[1][0] - score < 0.25 * k:
-        text += u"\n  Another place fits about as well: check — Next"
+    elif len(found) > 1 and n == 0 and found[1][0] - score < 0.25:
+        text += u"\n  Another place fits about as well: check — Next / Click"
+    if neighbour and score > 0.75 * CAP_MM:
+        text += u"\n  WARNING: the old neighbour fits this panel badly — right panel? Next / Click"
     return text
 
 
-HELP = u"""Select the new 3D surfaces (Enter), the flat panel, then click near its side the new part goes on.
-Next — the next possible place (other edge / end); Enter — done, Esc — nothing is added. Squish options — as last set in SquishJoined."""
+HELP = u"""Select the new 3D surfaces (Enter), then the flat panel: the side is found by itself.
+Click — point at the side instead; Next — the next possible place (other edge / end); Enter — done, Esc — nothing is added. Squish options — as last set in SquishJoined."""
 
 
 def main():
@@ -267,13 +280,17 @@ def main():
     if panel in ids:
         print(u"Squish Add: the panel is one of the new surfaces")
         return
-    click = rs.GetPoint(u"Click near the side the new part goes on")
-    if not click:
-        return
     opts = dict(S.DEFAULTS)
     opts.update(sc.sticky.get(S.STICKY, {}))
     k = S.mm(doc)
-    r = prepare(doc, ids, panel, click, opts)
+    ask = u"Click near the side the new part goes on"
+    r = prepare(doc, ids, panel, None, opts)
+    if r == NONE:
+        print(u"Squish Add: %s" % NONE)
+        click = rs.GetPoint(ask)
+        if not click:
+            return
+        r = prepare(doc, ids, panel, click, opts)
     if not isinstance(r, tuple):
         print(u"Squish Add: not done — %s" % r)
         return
@@ -285,12 +302,11 @@ def main():
         rs.SelectObjects(new)
         doc.Views.Redraw()
         print(report(found, n, k))
-        if len(found) < 2:
-            return
         go = Rhino.Input.Custom.GetOption()
         go.SetCommandPrompt(u"Enter — done")
         go.AcceptNothing(True)
-        go.AddOption("Next")
+        i_next = go.AddOption("Next") if len(found) > 1 else -1
+        go.AddOption("Click")
         got = go.Get()
         if got == Rhino.Input.GetResult.Nothing:
             return
@@ -300,6 +316,19 @@ def main():
             doc.Views.Redraw()
             print(u"Squish Add: cancelled")
             return
+        if go.OptionIndex() != i_next:
+            click = rs.GetPoint(ask)
+            r = prepare(doc, ids, panel, click, opts, new) if click else None
+            if not isinstance(r, tuple):
+                if r:
+                    print(u"Squish Add: %s" % r)
+                continue
+            for i in new:
+                doc.Objects.Delete(i, True)
+            flats, attrs, found = r
+            new = add(doc, panel, flats, attrs)
+            n = 0
+            continue
         m = (n + 1) % len(found)
         ok, back = found[n][1].TryGetInverse()
         new = [doc.Objects.Transform(i, found[m][1] * back, True) for i in new]
