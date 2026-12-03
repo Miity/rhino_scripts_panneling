@@ -75,6 +75,7 @@ GROUPS = [
     (u"Pattern", u"Pattern tools after PatternSmith: seam allowance, notches", [
         (u"SquishJoined", u"Squish every surface, pieces joined along common sides", py("pattern/SquishJoined.py"),
          (u"UnrollJoined", u"Unroll every surface, pieces joined along common sides", py("pattern/UnrollJoined.py"))),
+        (u"SquishAdd", u"New 3D part squished onto a side of the layout already there", py("pattern/SquishAdd.py"), None),
         (u"MergeFlat", u"Flat surfaces side by side → one surface by their outer line", py("pattern/MergeFlat.py"), None),
         (u"SquishTo", u"3D marks onto the squished 2D surface", py("pattern/SquishTo.py"),
          (u"MarksTo2D", u"3D marks onto a 2D panel already worked on", py("pattern/MarksTo2D.py"))),
@@ -160,6 +161,7 @@ IT = {
     u"Pattern": (u"Modello", u"Strumenti del cartamodello: margini di cucitura, tacche"),
     u"SquishJoined": (u"SquishUniti", u"Squish di ogni superficie, pezzi uniti lungo i lati in comune"),
     u"UnrollJoined": (u"UnrollJoined", u"Svolge (Unroll) ogni superficie, pezzi uniti lungo i lati in comune"),
+    u"SquishAdd": (u"AggiungiSquish", u"Nuovo pezzo 3D: Squish e unione a un lato dello sviluppo già fatto"),
     u"MergeFlat": (u"UnisciPiani", u"Superfici piane affiancate → una sola lungo il contorno esterno"),
     u"SquishTo": (u"SquishTo", u"Segni 3D sulla superficie 2D fatta con Squish"),
     u"MarksTo2D": (u"SegniIn2D", u"Segni 3D su un pannello 2D già lavorato"),

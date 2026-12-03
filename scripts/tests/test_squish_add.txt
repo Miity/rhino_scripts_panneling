@@ -1,0 +1,8 @@
+whole side: off 0.000 gap 0.043 scores 0.008 9.179
+normal flipped: off 0.000 gap 0.043 scores 0.008 9.179
+merged panel: off 0.001 gap 0.043 scores 2.947 8.964
+merged curve, flipped: off 0.001 gap 0.043 scores 2.947 8.964
+part of the side: off 0.000 gap 0.010 scores 0.004 9.174
+part of the side, merged curve: off 0.001 gap 0.011 scores 2.944 8.960
+no neighbour: off 0.000 gap 0.043 scores 0.001 0.002 205.959 205.960
+OK
