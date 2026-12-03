@@ -4,8 +4,8 @@
 Every face is a piece, cut into sides at its corners (and where a corner of another piece touches it). Sides of two
 pieces whose ends and middles meet within Gap are a seam and drop out; the sides left are the outer line. Ends that
 meet there within Gap are moved to their midpoint; the rest of the outer line is not changed. Gaps / overlaps along
-the seams are covered. Holes inside the pieces stay. The result has the layer, groups and attributes of the biggest
-piece; the originals are hidden or deleted. Any of it fails — nothing is changed. Undo — Rhino's own (one step)."""
+the seams are covered. Holes inside the pieces stay. The result has the layer and attributes of the biggest
+piece; the originals are hidden (the result is in no group: DupBorder would take them with it) or deleted (its groups stay). Any of it fails — nothing is changed. Undo — Rhino's own (one step)."""
 import os
 import sys
 
@@ -165,6 +165,8 @@ def run(doc, ids, gap, delete=False):
     made, found, worst = res
     areas = [AreaMassProperties.Compute(b).Area for b in breps]
     attrs = doc.Objects.FindId(ids[areas.index(max(areas))]).Attributes.Duplicate()
+    if not delete:  # hidden originals keep their group: DupBorder of a group takes its hidden members too
+        attrs.RemoveFromAllGroups()
     undo = doc.BeginUndoRecord(u"Merge Flat")
     try:
         new = [doc.Objects.AddBrep(b, attrs) for b in made]

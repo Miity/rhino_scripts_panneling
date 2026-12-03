@@ -67,7 +67,7 @@ try:
             ids = [doc.Objects.AddBrep(flat(rect(0, 0, 100, 100)), at), doc.Objects.AddBrep(flat(rect(100, 0, 190, 100)), at)]
             new, text = M.run(doc, ids, 5.0, delete)
             assert len(new) == 1, text
-            assert list(doc.Objects.FindId(new[0]).Attributes.GetGroupList()) == [g]
+            assert list(doc.Objects.FindId(new[0]).Attributes.GetGroupList() or []) == ([g] if delete else [])
             old = [doc.Objects.FindId(i) for i in ids]
             assert all(o is None or o.IsDeleted for o in old) if delete else all(o.IsHidden for o in old)
     finally:
