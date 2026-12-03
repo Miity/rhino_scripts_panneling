@@ -7,7 +7,7 @@ A new curve is built that a tube could have, as near to the measured one as it c
      itself; OneWay = Yes: the curvature keeps one sign (the tube bends one way only);
   4. least squares: near the measured points + curvature changing smoothly (Smooth) + the ends kept.
 Smooth — bigger: rounder bends, farther from the measured curve. The ends stay exactly, so curves that met still meet.
-The new curves get the layer and groups of their originals; DeleteInput = No keeps the originals.
+The new curves go to the current layer, in the groups of their originals; DeleteInput = No keeps the originals.
 No external modules (Rhino has no numpy): the solver is below.
 """
 import math
@@ -15,6 +15,7 @@ import math
 import Rhino
 import rhinoscriptsyntax as rs
 import scriptcontext as sc
+import System
 from Rhino.Geometry import Curve, CurveKnotStyle, Point3d, Vector3d
 
 STICKY = "RepairTube"
@@ -261,17 +262,21 @@ def run(doc, ids, opts=None):
         if o["Symmetric"] and info["Asymmetry"] > WARN_MM:
             lines.append(u"  WARNING: the halves differ by up to %.1f mm — if the tube is not symmetric, "
                          u"Symmetric=No" % info["Asymmetry"])
-        if o["DeleteInput"]:
-            if doc.Objects.Replace(i, new):  # layer, groups, name stay
-                out.append(i)
-        else:
-            out.append(doc.Objects.AddCurve(new, obj.Attributes.Duplicate()))
+        at = obj.Attributes.Duplicate()
+        at.LayerIndex = doc.Layers.CurrentLayerIndex
+        added = doc.Objects.AddCurve(new, at)
+        if added == System.Guid.Empty:
+            lines.append(u"  not added to the document")
+            continue
+        out.append(added)
+        if o["DeleteInput"] and not doc.Objects.Delete(i, True):
+            lines.append(u"  the measured curve could not be deleted (locked?)")
     return out, lines
 
 
 HELP = (u"Repair Tube — Smooth: bigger — rounder bends, farther from the measured curve (default 300; 10 — close to it, lumpy); "
         u"Symmetric: Yes — the two halves are averaged; OneWay: Yes — the tube bends one way only; "
-        u"DeleteInput: Yes — the new curve replaces the measured one")
+        u"DeleteInput: Yes — the measured curve is deleted; the new one goes to the current layer")
 
 
 def get_options():
