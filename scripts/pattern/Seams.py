@@ -133,6 +133,9 @@ def edges(lp, angle, tol, breaks=(), riprese=()):
     not corners — the edge runs through the ripresa (Notches / Match Notches measure it sewn: skips, to_real).
     Fewer than two corners (circle, drop) — one closed edge, the whole loop."""
     near = 10 * tol
+    lines = segments(lp, tol)  # micro zigzags (DXF, FindZigzags) dropped, the next segment starts where the last ended
+    # a point placed by hand lies off the contour a little (breaks_on lets 1 mm) — its nearest point on the segments
+    breaks = [min((s.PointAt(s.ClosestPoint(p)[1]) for s in lines), key=p.DistanceTo) for p in breaks] if lines else []
 
     def cuts(s):  # parameters of the break points inside segment s
         ts = []
@@ -144,7 +147,7 @@ def edges(lp, angle, tol, breaks=(), riprese=()):
         return sorted(ts)
 
     segs = []
-    for s in segments(lp, tol):  # micro zigzags (DXF, FindZigzags) dropped, the next segment starts where the last ended
+    for s in lines:
         ts = cuts(s)
         if ts and s.IsClosed:  # one closed segment (circle): it starts at the first break point
             s = s.DuplicateCurve()

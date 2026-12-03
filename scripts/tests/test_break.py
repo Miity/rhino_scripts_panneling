@@ -29,6 +29,7 @@ try:
     rect = S.loop(pl((0, 0), (100, 0), (100, 60), (0, 60), (0, 0)), Z)
     assert len(S.edges(rect, 30, tol, [Point3d(50, 60, 0), Point3d(0, 30, 0)])) == 6
     assert len(S.edges(rect, 30, tol, [Point3d(100, 0, 0)])) == 4
+    assert len(S.edges(rect, 30, tol, [Point3d(50, 60.5, 0)])) == 5  # off the contour a little — still a break
     circ = S.loop(NurbsCurve.CreateFromCircle(Circle(Point3d(0, 0, 0), 50)), Z)
     assert len(S.edges(circ, 30, tol, [Point3d(50, 0, 0)])) == 1  # one break — still the whole loop
     two = S.edges(circ, 30, tol, [Point3d(50, 0, 0), Point3d(-50, 0, 0)])
