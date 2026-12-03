@@ -156,7 +156,7 @@ IT = {
     u"PackStrips": (u"CompattaStrisce", u"Compatta le strisce dritte in un blocco entro la larghezza del rotolo"),
     u"Pattern": (u"Modello", u"Strumenti del cartamodello: margini di cucitura, tacche"),
     u"SquishJoined": (u"SquishUniti", u"Squish di ogni superficie, pezzi uniti lungo i lati in comune"),
-    u"UnrollJoined": (u"SvolgiUniti", u"Svolge (Unroll) ogni superficie, pezzi uniti lungo i lati in comune"),
+    u"UnrollJoined": (u"UnrollJoined", u"Svolge (Unroll) ogni superficie, pezzi uniti lungo i lati in comune"),
     u"SquishTo": (u"SquishTo", u"Segni 3D sulla superficie 2D fatta con Squish"),
     u"MarksTo2D": (u"SegniIn2D", u"Segni 3D su un pannello 2D già lavorato"),
     u"Break": (u"Spezza", u"Punto di interruzione sul contorno o sul bordo 3D; Type=Ripresa"),
