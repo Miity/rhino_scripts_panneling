@@ -119,7 +119,7 @@ IT = {
     u"3D": (u"3D", u"Lavoro sul modello 3D prima dello sviluppo"),
     u"SplitByCPlane": (u"DividiAlCPlane", u"Divide gli oggetti selezionati dove il CPlane li attraversa"),
     u"ExactConnection": (u"PuntoDiContatto", u"Punto su una curva a lunghezza fissa da un punto"),
-    u"IsoChain": (u"IsocurvaContinua", u"Isocurva dal clic prolungata su tutte le facce della polisuperficie"),
+    u"IsoChain": (u"IsoChain", u"Isocurva dal clic prolungata su tutte le facce della polisuperficie"),
     u"Sizes": (u"Misure", u"Misure e ingombri"),
     u"BBoxSize": (u"Ingombro", u"Ingombro nel CPlane con le misure XYZ"),
     u"BBoxCenterLines": (u"AssiIngombro", u"Riquadro piatto nel CPlane + due mezzerie"),
