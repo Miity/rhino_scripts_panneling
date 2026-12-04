@@ -9,7 +9,33 @@ import Rhino
 import rhinoscriptsyntax as rs
 import scriptcontext as sc
 
+def get_length():
+    """Typed length, or option Curve: the length of a picked curve."""
+    gn = Rhino.Input.Custom.GetNumber()
+    gn.SetCommandPrompt("Line length (L) in document units")
+    if "find_exact_connection_length" in sc.sticky:
+        gn.SetDefaultNumber(sc.sticky["find_exact_connection_length"])
+    gn.SetLowerLimit(0.001, False)
+    gn.AddOption("Curve")
+    res = gn.Get()
+    if res == Rhino.Input.GetResult.Number:
+        return gn.Number()
+    if res == Rhino.Input.GetResult.Option:
+        crv = rs.GetObject("Select the curve whose length to use", filter=4, preselect=False)
+        if not crv:
+            return None
+        length = rs.CurveLength(crv)
+        print("Length from curve: {:.3f}".format(length))
+        return length
+    return None
+
+
+HELP = ("ExactConnection: curve, point P1, then the length L. "
+        "C (Curve) - pick a line / curve, L = its length.")
+
+
 def find_exact_connection():
+    print(HELP)
     # 1. Get the document tolerance (System Absolute Tolerance)
     tolerance = sc.doc.ModelAbsoluteTolerance
     
@@ -32,9 +58,8 @@ def find_exact_connection():
         print("Error: point P1 not defined.")
         return
         
-    # 4. Enter the line length (L)
-    length = rs.GetReal("Enter the exact line length (L) in document units",
-                        sc.sticky.get("find_exact_connection_length"), minimum=0.001)
+    # 4. Enter the line length (L) - or pick a line and take its length
+    length = get_length()
     if not length:
         print("Error: invalid length.")
         return
