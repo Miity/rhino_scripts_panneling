@@ -71,6 +71,7 @@ before it) without leaving the command; a number given in that click is reused. 
 |---|---|---|
 | SplitByCPlane (DividiAlCPlane) | set the CPlane (on an object or anywhere), select surfaces / polysurfaces / curves / meshes → they are split where the CPlane of the active viewport crosses them; both sides stay, no cutting plane is left; pieces keep layer / groups; closed solids come out open at the cut | — |
 | ExactConnection | contact point on a curve at a given length (the last length is offered again) | — |
+| IsoChain (IsocurvaContinua) | ExtractIsocurve on one face of a polysurface (e.g. a tube segment), select that curve, then the polysurface → the isocurve goes on face by face from both ends (the neighbour's isocurve that continues it within ~45°) up to the open edges or round to the start; joined with the selected curve into one curve (its layer / groups kept) | — |
 
 **Sizes** — `scripts/sizes/`
 | Button | Left click | Right click |
