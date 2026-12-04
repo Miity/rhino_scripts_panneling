@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Continues an isocurve across a polysurface face by face.
+"""Isocurves across a whole polysurface face by face (ExtractIsocurve that does not stop at the face edge).
 
-ExtractIsocurve on one face of a polysurface (e.g. one segment of a tube), then run: select that curve and
-the polysurface. From each end of the curve the isocurve of the neighbouring face that goes on in the same
-direction is taken, and so on until an open edge of the polysurface or back to the start (closed loop).
-Everything is joined with the selected curve into one curve (its layer, groups and attributes kept).
+Select the polysurface (e.g. a tube made of segments), then click on it — the isocurve through the click (preview
+under the cursor, option Direction U / V / Both of the clicked face) goes on from both its ends: on each
+neighbouring face the isocurve that continues it in the same direction, until an open edge of the polysurface or
+back to the start (closed loop). One joined curve per direction, in the current layer. Click again for the next
+one, Enter — done.
 """
 import os
 import sys
@@ -13,8 +14,8 @@ import Rhino
 import rhinoscriptsyntax as rs
 import scriptcontext as sc
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "curves"))
-from TrimOutsidePanel import replace
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from click_undo import CHANGED, UNDO, Steps, click_options  # option Undo: take back the last click
 
 MIN_DOT = 0.7  # the next isocurve must go on within ~45 degrees of the previous one
 
@@ -75,27 +76,88 @@ def chain(brep, curve, tol):
     return found
 
 
+DIRECTIONS = ["U", "V", "Both"]
+STICKY = "IsoChain_direction"
+
+
+def face_at(brep, point):
+    """(face, u, v) of the face nearest to the point."""
+    best = None
+    for face in brep.Faces:
+        ok, u, v = face.ClosestPoint(point)
+        if ok:
+            d = face.PointAt(u, v).DistanceTo(point)
+            if best is None or d < best[0]:
+                best = (d, face, u, v)
+    return best[1:] if best else (None, 0, 0)
+
+
+def isos_at(brep, point, which):
+    """Isocurves of the clicked face through the point: which 0 — U (along u), 1 — V, 2 — both."""
+    face, u, v = face_at(brep, point)
+    if face is None:
+        return []
+    found = []
+    for iso_dir, constant in ((0, v), (1, u)):
+        if which in (iso_dir, 2):
+            pieces = list(face.TrimAwareIsoCurve(iso_dir, constant) or [])
+            if pieces:  # the trimmed piece the point is on
+                found.append(min(pieces, key=lambda c: c.PointAt(c.ClosestPoint(point)[1]).DistanceTo(point)))
+    return found
+
+
+def iso_chain(brep, point, which, tol):
+    """Joined curves: the isocurves through the point continued across the faces of the brep."""
+    result = []
+    for iso in isos_at(brep, point, which):
+        result.extend(Rhino.Geometry.Curve.JoinCurves([iso] + chain(brep, iso, tol), tol))
+    return result
+
+
+HELP = u"""Options:
+  Undo — take back the last click
+  Direction — U / V / Both: isocurve(s) of the clicked face through the click (preview under the cursor)"""  # printed at start
+
+
 def main():
-    curve_id = rs.GetObject("Select the extracted isocurve", rs.filter.curve, preselect=True)
-    if not curve_id:
-        return
-    brep_id = rs.GetObject("Select the polysurface", rs.filter.polysurface | rs.filter.surface)
+    print(HELP)
+    brep_id = rs.GetObject("Select the polysurface", rs.filter.polysurface | rs.filter.surface, preselect=True)
     if not brep_id:
         return
+    brep = rs.coercebrep(brep_id)
     tol = sc.doc.ModelAbsoluteTolerance
-    curve, brep = rs.coercecurve(curve_id), rs.coercebrep(brep_id)
-    if find_face(brep, curve, tol) is None:
-        print("The curve does not lie on the polysurface")
-        return
-    pieces = chain(brep, curve, tol)
-    if not pieces:
-        print("Nothing to continue: the curve already ends on open edges")
-        return
-    new_ids = replace(curve_id, [curve] + pieces, tol)
+    color = Rhino.ApplicationSettings.AppearanceSettings.FeedbackColor
     rs.UnselectAllObjects()
-    rs.SelectObjects(new_ids)
-    print("Isocurve continued on {0} faces, length {1:.1f}".format(
-        len(pieces), sum(rs.CurveLength(i) for i in new_ids)))
+
+    def draw(sender, e):
+        for c in isos_at(brep, e.CurrentPoint, sc.sticky.get(STICKY, 0)):
+            e.Display.DrawCurve(c, color, 2)
+
+    steps, made = Steps(), []
+    while True:
+        gp = Rhino.Input.Custom.GetPoint()
+        gp.SetCommandPrompt(u"Click on the polysurface for the isocurve (Enter — done)")
+        gp.Constrain(brep, -1, -1, False)
+        gp.DynamicDraw += draw
+        try:
+            got = click_options(gp, [("Direction", STICKY, DIRECTIONS)])
+        finally:
+            gp.DynamicDraw -= draw
+            gp.Dispose()
+        if got is None:
+            break
+        if got == UNDO:
+            if steps.undo():
+                made = [i for i in made if sc.doc.Objects.FindId(i) is not None]
+            continue
+        if got == CHANGED:
+            continue
+        steps.start()
+        for c in iso_chain(brep, got, sc.sticky.get(STICKY, 0), tol):
+            made.append(sc.doc.Objects.AddCurve(c))
+            print("Isocurve across the faces, length {0:.1f}".format(c.GetLength()))
+        sc.doc.Views.Redraw()
+    rs.SelectObjects(made)
 
 
 if __name__ == "__main__":

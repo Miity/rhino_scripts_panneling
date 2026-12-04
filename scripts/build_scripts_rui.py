@@ -28,7 +28,7 @@ GROUPS = [
     (u"3D", u"Work on the 3D model before unrolling", [
         (u"SplitByCPlane", u"Split the selected objects where the CPlane crosses them", py("3d/SplitByCPlane.py"), None),
         (u"ExactConnection", u"Point on a curve at a fixed length from a point", py("3d/find_exact_connection.py"), None),
-        (u"IsoChain", u"Continue an extracted isocurve across all faces of a polysurface", py("3d/IsoChain.py"), None),
+        (u"IsoChain", u"Isocurve through a click continued across all faces of a polysurface", py("3d/IsoChain.py"), None),
     ]),
     (u"Sizes", u"Sizes and extents", [
         (u"BBoxSize", u"Bounding box in the CPlane with XYZ sizes", py("sizes/BoundingBoxWithSize_Rhino8_CPlane.py"),
@@ -119,7 +119,7 @@ IT = {
     u"3D": (u"3D", u"Lavoro sul modello 3D prima dello sviluppo"),
     u"SplitByCPlane": (u"DividiAlCPlane", u"Divide gli oggetti selezionati dove il CPlane li attraversa"),
     u"ExactConnection": (u"PuntoDiContatto", u"Punto su una curva a lunghezza fissa da un punto"),
-    u"IsoChain": (u"IsocurvaContinua", u"Prolunga una isocurva estratta su tutte le facce della polisuperficie"),
+    u"IsoChain": (u"IsocurvaContinua", u"Isocurva dal clic prolungata su tutte le facce della polisuperficie"),
     u"Sizes": (u"Misure", u"Misure e ingombri"),
     u"BBoxSize": (u"Ingombro", u"Ingombro nel CPlane con le misure XYZ"),
     u"BBoxCenterLines": (u"AssiIngombro", u"Riquadro piatto nel CPlane + due mezzerie"),
