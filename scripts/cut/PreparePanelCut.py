@@ -79,12 +79,38 @@ def signed_area(poly):
                      for i in range(len(poly)))
 
 
-def inside(p, poly):
+def strips(poly):
+    """Edges of a polygon by horizontal strips: a point is tested only against the edges at its height."""
+    n = len(poly)
+    y0 = min(p[1] for p in poly)
+    height = (max(p[1] for p in poly) - y0) / n or 1.0
+    rows = [[] for _ in range(n)]
+    for i in range(n):
+        a, b = poly[i], poly[(i + 1) % n]
+        for k in range(*row_range(min(a[1], b[1]), max(a[1], b[1]), (y0, height, rows))):
+            rows[k].append((a, b))
+    return y0, height, rows
+
+
+def row_range(low, high, prepared):
+    y0, height, rows = prepared
+    return (max(0, int(math.floor((low - y0) / height))),
+            min(len(rows), int(math.floor((high - y0) / height)) + 1))
+
+
+def edges_at(poly, y, prepared=None, pad=0.0):
+    """Edges of poly that may reach height y (± pad); every edge when it is not prepared by strips."""
+    if prepared is None:
+        return [(poly[i], poly[(i + 1) % len(poly)]) for i in range(len(poly))]
+    rows = prepared[2]
+    return [edge for k in range(*row_range(y - pad, y + pad, prepared)) for edge in rows[k]]
+
+
+def inside(p, poly, prepared=None):
     """Even-odd point containment; callers keep p away from the boundary."""
     hit = False
     x, y = p
-    for i in range(len(poly)):
-        a, b = poly[i], poly[(i + 1) % len(poly)]
+    for a, b in edges_at(poly, y, prepared):
         if (a[1] > y) != (b[1] > y):
             x_cross = a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])
             if x_cross > x:
@@ -103,14 +129,55 @@ def unique_parameters(values, length, tol):
     return out
 
 
+def box(points, pad=0.0):
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return (min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad)
+
+
+def overlap(p, q):
+    return p[0] <= q[2] and q[0] <= p[2] and p[1] <= q[3] and q[1] <= p[3]
+
+
+class Grid(object):
+    """Boxes in square cells: only boxes sharing a cell are compared (instead of every pair)."""
+
+    def __init__(self, boxes, size):
+        self.boxes, self.size, self.cells = boxes, size, {}
+        for index, b in enumerate(boxes):
+            for key in self.keys(b):
+                self.cells.setdefault(key, []).append(index)
+
+    def keys(self, b):
+        s = self.size
+        return [(x, y) for x in range(int(math.floor(b[0] / s)), int(math.floor(b[2] / s)) + 1)
+                for y in range(int(math.floor(b[1] / s)), int(math.floor(b[3] / s)) + 1)]
+
+    def near(self, b):
+        """Indices of the boxes overlapping box b."""
+        found = set()
+        for key in self.keys(b):
+            found.update(self.cells.get(key, ()))
+        return [i for i in found if overlap(b, self.boxes[i])]
+
+
+def segment_grid(segments, tol):
+    lengths = [dist(a, b) for a, b in segments] or [1.0]
+    # Mean length, but long lines do not fill thousands of cells.
+    size = max(sum(lengths) / len(lengths), max(lengths) / 64.0, 10 * tol)
+    return Grid([box(s, tol) for s in segments], size)
+
+
 def split_segments(segments, tol):
     """Split at crossings, T junctions and collinear overlap endpoints."""
     cuts = [[0.0, 1.0] for segment in segments]
+    grid = segment_grid(segments, tol)
     for i in range(len(segments)):
         a, b = segments[i]
         r = sub(b, a)
         lr = dist(a, b)
-        for j in range(i + 1, len(segments)):
+        for j in sorted(grid.near(grid.boxes[i])):
+            if j <= i:
+                continue
             c, d = segments[j]
             s = sub(d, c)
             ls = dist(c, d)
@@ -147,12 +214,16 @@ def split_segments(segments, tol):
 def canonical_edges(pieces, tol):
     """Share one node for coincident points and one edge for overlaps."""
     nodes = []
+    cells = {}  # cell of size tol -> node ids: a point within tol is in its cell or a neighbour
 
     def node_id(point):
-        for i, other in enumerate(nodes):
-            if dist(point, other) <= tol:
-                return i
+        x, y = int(math.floor(point[0] / tol)), int(math.floor(point[1] / tol))
+        found = [i for dx in (-1, 0, 1) for dy in (-1, 0, 1) for i in cells.get((x + dx, y + dy), ())
+                 if dist(point, nodes[i]) <= tol]
+        if found:
+            return min(found)  # the first node made, as a scan in order would find
         nodes.append(point)
+        cells.setdefault((x, y), []).append(len(nodes) - 1)
         return len(nodes) - 1
 
     edges = {}
@@ -201,12 +272,14 @@ def faces(nodes, edges, tol):
     return out, set(adjacency)
 
 
-def occupancy_sides(a, b, polygons, segments, tol):
+def occupancy_sides(a, b, polygons, faces, grid, segments, tol):
     length = dist(a, b)
     middle = along(a, b, 0.5)
-    # The offset must stay inside the nearest open face of the linework.
+    # The offset must stay inside the nearest open face of the linework;
+    # only lines nearer than the edge length can make the step shorter.
     nearest = None
-    for c, d in segments:
+    for index in grid.near(box([middle], length)):
+        c, d = segments[index]
         distance = point_segment_distance(middle, c, d)
         if distance > tol and (nearest is None or distance < nearest):
             nearest = distance
@@ -218,18 +291,27 @@ def occupancy_sides(a, b, polygons, segments, tol):
     normal = (-(b[1] - a[1]) / length, (b[0] - a[0]) / length)
     left = (middle[0] + normal[0] * step, middle[1] + normal[1] * step)
     right = (middle[0] - normal[0] * step, middle[1] - normal[1] * step)
-    return (any(inside(left, poly) for poly in polygons),
-            any(inside(right, poly) for poly in polygons))
+    return (any(inside(left, polygons[i], faces.strips[i]) for i in faces.near(box([left]))),
+            any(inside(right, polygons[i], faces.strips[i]) for i in faces.near(box([right]))))
+
+
+def face_grid(polygons, pad=0.0):
+    """Grid of the faces: a point is tested only against the faces whose box holds it."""
+    boxes = [box(poly, pad) for poly in polygons]
+    grid = Grid(boxes, max(max(b[2] - b[0], b[3] - b[1]) for b in boxes) / 8.0)
+    grid.strips = [strips(poly) for poly in polygons]
+    return grid
 
 
 def classify(nodes, edges, polygons, segments, tol, closed_nodes):
     outside, internal = [], []
+    grid, faces = segment_grid(segments, tol), face_grid(polygons)
     for i, j in edges:
         if i not in closed_nodes or j not in closed_nodes:
             # A dangling piece bounds nothing, so it is never an outside edge.
             internal.append((i, j))
             continue
-        in_left, in_right = occupancy_sides(nodes[i], nodes[j], polygons, segments, tol)
+        in_left, in_right = occupancy_sides(nodes[i], nodes[j], polygons, faces, grid, segments, tol)
         if in_left != in_right:
             outside.append((i, j))
         elif in_left:
@@ -328,13 +410,13 @@ def get_plane_and_segments(ids, tol):
     return plane, segments
 
 
-def point_covered(p, polygons, tol):
-    """True if p is inside a panel or on its boundary."""
-    for poly in polygons:
-        if inside(p, poly):
+def point_covered(p, polygons, tol, faces=None):
+    """True if p is inside a panel or on its boundary (faces: face_grid(polygons, tol), else every face is tried)."""
+    for i in (range(len(polygons)) if faces is None else faces.near(box([p]))):
+        prepared = None if faces is None else faces.strips[i]
+        if inside(p, polygons[i], prepared):
             return True
-        if any(point_segment_distance(p, poly[i], poly[(i + 1) % len(poly)]) <= tol
-               for i in range(len(poly))):
+        if any(point_segment_distance(p, a, b) <= tol for a, b in edges_at(polygons[i], p[1], prepared, tol)):
             return True
     return False
 
@@ -356,6 +438,7 @@ def only_inside(ids, plane, polygons, tol):
     Texts and other annotations count by the centre of their bounding box.
     """
     keep = []
+    faces = face_grid(polygons, tol)
     for object_id in ids:
         curve = rs.coercecurve(object_id)
         if curve is not None:
@@ -365,7 +448,7 @@ def only_inside(ids, plane, polygons, tol):
             points = [box.Center] if box.IsValid else []
         if (points and all(abs((p - plane.Origin) * plane.ZAxis) <= tol for p in points) and
                 any(point_covered(((p - plane.Origin) * plane.XAxis, (p - plane.Origin) * plane.YAxis),
-                                  polygons, tol) for p in points)):
+                                  polygons, tol, faces) for p in points)):
             keep.append(object_id)
     return keep
 
@@ -457,6 +540,12 @@ def main():
     inputs = [c for c in (rs.coercecurve(i) for i in ids) if c is not None]
     # A selected curve may be that far from its polyline copy the lines are rebuilt from.
     near = tol + CrvToPolyline.TOL_MM * Rhino.RhinoMath.UnitScale(Rhino.UnitSystem.Millimeters, sc.doc.ModelUnitSystem)
+    boxes = []
+    for c in inputs:
+        b = c.GetBoundingBox(True)
+        b.Inflate(2 * near)
+        boxes.append(b)
+    all_polylines = all(c.TryGetPolyline()[0] for c in inputs)
 
     rebuilt = []  # lines put together from several curves, at least one not a polyline
 
@@ -469,18 +558,21 @@ def main():
     def original(curve):
         """The selected curve this rebuilt polyline runs along, or the part of it, as it is (a NURBS stays a NURBS):
         geometry 1:1. A line put together from several selected curves stays the rebuilt polyline."""
-        for c in inputs:
+        b = curve.GetBoundingBox(True)
+        # A curve running along c (or its part) lies in c's box: the others are not tried.
+        candidates = [c for c, cb in zip(inputs, boxes) if cb.Contains(b.Min) and cb.Contains(b.Max)]
+        for c in candidates:
             if c.IsClosed == curve.IsClosed and along(c, curve):
                 return c.DuplicateCurve()
         if not curve.IsClosed:
-            for c in inputs:
+            for c in candidates:
                 ok_a, a = c.ClosestPoint(curve.PointAtStart, near)
                 ok_b, b = c.ClosestPoint(curve.PointAtEnd, near)
                 if ok_a and ok_b and a != b:
                     for part in (c.Trim(min(a, b), max(a, b)), c.Trim(max(a, b), min(a, b)) if c.IsClosed else None):
                         if along(part, curve):
                             return part
-        if not all(c.TryGetPolyline()[0] for c in inputs):
+        if not all_polylines:
             rebuilt.append(curve)
         return curve
 
