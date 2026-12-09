@@ -17,6 +17,8 @@ NotchD, NotchPlace, NotchTool (+ NotchOver, NotchMove for Cut); Seams moves them
 marks of one spot (old point + its tick, two legs of a knife V) — one notch. The new notch keeps the groups of what
 it replaces and joins the panel's groups. Notches are always replaced; older marks — Originals Delete / Keep.
 Panels: the closed curves of the selection (or asked for if none); cut lines and notches are not panels.
+Option ToPoints — the other way: the selected notches (pen / knife, older battute too) back into notch points of
+Notches (a point on the sew line, layer Pattern::Notches, UserText Notch = Point), one per spot, groups kept.
 """
 import math
 import os
@@ -33,7 +35,7 @@ from Rhino.Geometry.Intersect import Intersection
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.modules.pop("Seams", None)  # Rhino keeps modules from the first run for the session
-from Seams import KEY, MATCH_MM, NOTCH, breaks_on, close_panel, edges, find_cut, is_break, loop, seam_data, up_normal
+from Seams import KEY, MATCH_MM, NOTCH, PARENT, breaks_on, layer_attrs, close_panel, edges, find_cut, is_break, loop, seam_data, up_normal
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "markup"))
 sys.modules.pop("PointsToCrosses", None)
 from PointsToCrosses import is_mark_circle  # seam circles up to 10 mm are marks, bigger ones (holes) are not
@@ -247,7 +249,7 @@ def anchor(o, pn, tol):
 
 
 def ask(doc):
-    """Options Tool / … / Originals / Reach / Angle. True — Enter (convert), False — Esc."""
+    """Options Tool / … / Originals / Reach / Angle / ToPoints. "convert" — Enter, "points" — ToPoints, None — Esc."""
     C = Rhino.Input.Custom
     mm = Rhino.RhinoMath.UnitScale(Rhino.UnitSystem.Millimeters, doc.ModelUnitSystem)
     num = tool_numbers(doc)
@@ -262,14 +264,17 @@ def ask(doc):
         go.AddOptionToggle("Originals", keep)
         go.AddOptionDouble("Reach", reach)
         go.AddOptionDouble("Angle", a)
+        i_pts = go.AddOption("ToPoints")
         r = go.Get()
         for k, v in num.items():
             sc.sticky[STICKY + "_" + k] = v.CurrentValue
         sc.sticky.update({STICKY + "_reach": reach.CurrentValue, STICKY + "_keep": keep.CurrentValue,
                           STICKY + "_angle": a.CurrentValue})
         if r != Rhino.Input.GetResult.Option:
-            return r == Rhino.Input.GetResult.Nothing
+            return "convert" if r == Rhino.Input.GetResult.Nothing else None
         i = go.OptionIndex()
+        if i == i_pts:
+            return "points"
         if i == i_std:  # plotter standard into sticky and into the option fields shown
             use_standard(doc)
             for k in ("kdepth", "over", "move"):
@@ -279,8 +284,9 @@ def ask(doc):
             sc.sticky[STICKY + "_" + idx[i]] = go.Option().CurrentListOptionIndex
 
 
-def convert(doc, panels, sources, tol):
-    """Replaces sources (notch / mark objects) by notches in the current format. (made, skipped)."""
+def convert(doc, panels, sources, tol, points=False):
+    """Replaces sources (notch / mark objects) by notches in the current format, points=True — by notch points
+    on the sew line (as Notches.py makes them). (made, skipped)."""
     angle = opt("angle")
     reach = sc.sticky.get(STICKY + "_reach", REACH_MM * Rhino.RhinoMath.UnitScale(Rhino.UnitSystem.Millimeters,
                                                                                     doc.ModelUnitSystem))
@@ -311,6 +317,16 @@ def convert(doc, panels, sources, tol):
     p = spec(dict((k, opt(k, doc)) for k in DEFAULTS))
     keep = sc.sticky.get(STICKY + "_keep", False)
     for pn, q, k, groups, ids in spots:
+        if points:
+            attrs = layer_attrs(doc, "Notches", PARENT)  # Notches.LAYER
+            attrs.SetUserString(NOTCH, "Point")
+            for g in sorted(groups | set(pn["obj"].Attributes.GetGroupList() or [])):
+                attrs.AddToGroup(g)
+            doc.Objects.Add(Point(q), attrs)
+            for i in ids:
+                if not keep or doc.Objects.FindId(i).Attributes.GetUserString(NOTCH):
+                    doc.Objects.Delete(i, True)
+            continue
         e = pn["es"][k]
         out = Vector3d.CrossProduct(e.TangentAt(e.ClosestPoint(q)[1]), pn["normal"])
         out.Unitize()
@@ -320,7 +336,7 @@ def convert(doc, panels, sources, tol):
         for i in ids:
             if not keep or doc.Objects.FindId(i).Attributes.GetUserString(NOTCH):
                 doc.Objects.Delete(i, True)
-    if spots:  # knife V geometry; warning against the narrowest seam the notches sit on
+    if spots and not points:  # knife V geometry; warning against the narrowest seam the notches sit on
         seams = [pn["widths"][k] for pn, q, k, g, i in spots if pn["widths"][k] > tol]
         tell(p, min(seams) if seams else 0.0, tol)
     return len(spots), skipped
@@ -331,7 +347,8 @@ HELP = u"""Options (the format of the new notches):
     Cut: knife, layer INT — the V for the circular blade (Depth, Overcut, Move; Standard — the plotter standard)
   Originals — older marks (points, seam circles, old ticks): Delete / Keep; notches are always replaced
   Reach — how far a mark may be from a panel edge (default 20 mm)
-  Angle — a break larger than this angle = corner (edges are taken corner to corner)"""  # printed at start
+  Angle — a break larger than this angle = corner (edges are taken corner to corner)
+  ToPoints — the other way: the selected notches back into notch points on the sew line (Pattern::Notches)"""  # printed at start
 
 
 def main():
@@ -352,12 +369,13 @@ def main():
         panels = [i for i in more if kind(doc, i) == "panel"]
         if not panels:
             return
-    if not ask(doc):
+    how = ask(doc)
+    if not how:
         return
-    made, skipped = convert(doc, panels, sources, doc.ModelAbsoluteTolerance)
+    made, skipped = convert(doc, panels, sources, doc.ModelAbsoluteTolerance, how == "points")
     doc.Views.Redraw()
-    print(u"Converted: %d notches from %d objects%s" % (
-        made, len(sources), u"; skipped %d — no panel edge within Reach" % skipped if skipped else u""))
+    print(u"Converted: %d %s from %d objects%s" % (
+        made, u"points" if how == "points" else u"notches", len(sources), u"; skipped %d — no panel edge within Reach" % skipped if skipped else u""))
 
 
 if __name__ == "__main__":
