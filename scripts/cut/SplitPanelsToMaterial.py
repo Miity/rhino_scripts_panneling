@@ -3,7 +3,7 @@
 
 1. Select panels (closed curves, usually CUT); closed curves inside a panel (sew line, holes) are its contents,
    not panels — a click on a panel grouped with GroupPanels is fine. Identical copies on top stop the script.
-2. Select the material: a closed rectangle (Origin) or two of its lines — top and bottom.
+2. Select the material: a closed rectangle (all 4 sides cut: a panel may stick out of a short side too) or two lines — top and bottom.
 3. Enter at the prompts = gap 50 and seam 10 (document units, mm); option Style — letter text style (PAT 14 mm).
 
 For each panel that crosses a material line:
@@ -112,27 +112,29 @@ def boolean_and(a, b, tol):
 
 
 def material_frames(curves):
-    """Two material lines → [(plane, to_local)]; the plane's Y axis points into the material."""
-    if len(curves) == 1:  # material rectangle: take the two longest sides
+    """Material lines → [(plane, to_local)]; the plane's Y axis points into the material.
+    A rectangle gives all 4 sides (a panel may stick out of a short side too), two lines — those two."""
+    if len(curves) == 1:  # material rectangle: both pairs of opposite sides
         ok, poly = curves[0].TryGetPolyline()
-        if not ok:
+        if not ok or poly.SegmentCount != 4:
             return None
-        segs = sorted(poly.GetSegments(), key=lambda s: -s.Length)[:2]
-        lines = [(s.From, s.To) for s in segs]
+        s = [(seg.From, seg.To) for seg in poly.GetSegments()]
+        pairs = [(s[0], s[2]), (s[1], s[3])]
     else:
         if not all(c.IsLinear() for c in curves):
             return None
-        lines = [(c.PointAtStart, c.PointAtEnd) for c in curves]
+        pairs = [tuple((c.PointAtStart, c.PointAtEnd) for c in curves)]
     frames = []
-    for i, (a, b) in enumerate(lines):
-        o1, o2 = lines[1 - i]
-        u = b - a
-        u.Unitize()
-        n = Vector3d.CrossProduct(Vector3d.ZAxis, u)
-        if Vector3d.Multiply(o1 + (o2 - o1) * 0.5 - a, n) < 0:
-            n = -n
-        plane = Plane(a, u, n)
-        frames.append((plane, Transform.PlaneToPlane(plane, Plane.WorldXY)))
+    for lines in pairs:
+        for i, (a, b) in enumerate(lines):
+            o1, o2 = lines[1 - i]
+            u = b - a
+            u.Unitize()
+            n = Vector3d.CrossProduct(Vector3d.ZAxis, u)
+            if Vector3d.Multiply(o1 + (o2 - o1) * 0.5 - a, n) < 0:
+                n = -n
+            plane = Plane(a, u, n)
+            frames.append((plane, Transform.PlaneToPlane(plane, Plane.WorldXY)))
     return frames
 
 
