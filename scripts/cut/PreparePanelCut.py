@@ -274,6 +274,8 @@ def faces(nodes, edges, tol):
 
 def occupancy_sides(a, b, polygons, faces, grid, segments, tol):
     length = dist(a, b)
+    if length <= 2 * tol:
+        raise Broken(u"A segment too short relative to the document tolerance.")
     middle = along(a, b, 0.5)
     # The offset must stay inside the nearest open face of the linework;
     # only lines nearer than the edge length can make the step shorter.
@@ -283,11 +285,10 @@ def occupancy_sides(a, b, polygons, faces, grid, segments, tol):
         distance = point_segment_distance(middle, c, d)
         if distance > tol and (nearest is None or distance < nearest):
             nearest = distance
-    step = length * 0.25
-    if nearest is not None:
-        step = min(step, nearest * 0.25)
-    if step <= tol:
-        raise Broken(u"Lines too close or a segment too short relative to the document tolerance.")
+    # Lines nearer than tol are one line (canonical_edges), so the step is at least tol / 4; it is not
+    # compared with tol itself: the neighbours sharing an end are length / 2 away, and a short smooth
+    # segment (0.3 mm at tol 0.05) must not be an error.
+    step = 0.25 * min(length, nearest if nearest is not None else length)
     normal = (-(b[1] - a[1]) / length, (b[0] - a[0]) / length)
     left = (middle[0] + normal[0] * step, middle[1] + normal[1] * step)
     right = (middle[0] - normal[0] * step, middle[1] - normal[1] * step)
@@ -702,6 +703,9 @@ def _self_check():
     segments = list(zip(chain, chain[1:])) + list(zip([(5, 0)] + chain[1:7], chain[1:7]))
     (loop,), _ = pick(segments, 0.05)
     assert corners(loop) == 4
+    # A short smooth segment (0.3 at tol 0.05, t1.3dm) is no error: neighbours sharing its ends do not limit it.
+    chain = [(0, 0), (100, 0), (100, 50), (50.3, 50.01), (50, 50), (0, 49), (0, 0)]
+    (loop,), _ = pick(list(zip(chain, chain[1:])), 0.05)
     # Separate panels: one loop each.
     loops, internal = pick(closed(rectangle(0, 0, 10, 10), rectangle(20, 0, 30, 10)), 1e-6)
     assert len(loops) == 2 and not internal
